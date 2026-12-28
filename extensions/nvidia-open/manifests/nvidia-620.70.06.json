@@ -56,7 +56,7 @@
     {
       "name": "nvidia-runtime",
       "version": "620.70.06",
-      "description": "Curated link-safe GLVND vendor-side runtime: EGL, GLX, Vulkan ICD, GBM/Wayland/X11 external platforms, NVML and nvidia-smi for PRIME offload. No kernel modules, no CUDA, no video codecs, no loader libraries.",
+      "description": "Curated link-safe GLVND vendor-side runtime: EGL, GLX, Vulkan ICD, GBM/Wayland/X11 external platforms, NVML and nvidia-smi for PRIME offload, plus libcuda, which container tools use to locate the driver libraries. No kernel modules, no CUDA compilers, no video codecs, no loader libraries.",
       "files": [
         { "archive": "libEGL_nvidia.so.620.70.06", "install": "usr/lib64/libEGL_nvidia.so.620.70.06", "mode": "0755", "domain": "egl" },
         { "archive": "libGLESv1_CM_nvidia.so.620.70.06", "install": "usr/lib64/libGLESv1_CM_nvidia.so.620.70.06", "mode": "0755", "domain": "egl" },
@@ -71,6 +71,7 @@
         { "archive": "libnvidia-cfg.so.620.70.06", "install": "usr/lib64/libnvidia-cfg.so.620.70.06", "mode": "0755", "domain": "nvml" },
         { "archive": "libnvidia-gpucomp.so.620.70.06", "install": "usr/lib64/libnvidia-gpucomp.so.620.70.06", "mode": "0755", "domain": "egl+glx+vulkan" },
         { "archive": "libnvidia-ml.so.620.70.06", "install": "usr/lib64/libnvidia-ml.so.620.70.06", "mode": "0755", "domain": "nvml" },
+        { "archive": "libcuda.so.620.70.06", "install": "usr/lib64/libcuda.so.620.70.06", "mode": "0755", "domain": "cuda" },
         { "archive": "libnvidia-egl-wayland.so.1.1.20", "install": "usr/lib64/libnvidia-egl-wayland.so.1.1.20", "mode": "0755", "domain": "egl-wayland-offload" },
         { "archive": "libnvidia-egl-wayland2.so.1.0.2", "install": "usr/lib64/libnvidia-egl-wayland2.so.1.0.2", "mode": "0755", "domain": "egl-wayland-offload" },
         { "archive": "libnvidia-egl-gbm.so.1.1.3", "install": "usr/lib64/libnvidia-egl-gbm.so.1.1.3", "mode": "0755", "domain": "gbm" },
@@ -96,6 +97,7 @@
         { "install": "usr/lib64/libnvidia-allocator.so.1", "target": "libnvidia-allocator.so.620.70.06" },
         { "install": "usr/lib64/libnvidia-cfg.so.1", "target": "libnvidia-cfg.so.620.70.06" },
         { "install": "usr/lib64/libnvidia-ml.so.1", "target": "libnvidia-ml.so.620.70.06" },
+        { "install": "usr/lib64/libcuda.so.1", "target": "libcuda.so.620.70.06" },
         { "install": "usr/lib64/libnvidia-egl-wayland.so.1", "target": "libnvidia-egl-wayland.so.1.1.20" },
         { "install": "usr/lib64/libnvidia-egl-wayland2.so.1", "target": "libnvidia-egl-wayland2.so.1.0.2" },
         { "install": "usr/lib64/libnvidia-egl-gbm.so.1", "target": "libnvidia-egl-gbm.so.1.1.3" },
@@ -106,7 +108,6 @@
       "dlopen_excludes": [
         { "pattern": "^libnvidia-ml\\.so$", "reason": "Unversioned NVML dev symlink string embedded in nvidia-smi; runtime consumers use the packaged libnvidia-ml.so.1. Dev symlinks are intentionally not shipped in a runtime package." },
         { "pattern": "^libnvidia-cfg\\.so$", "reason": "Unversioned dev symlink string embedded in libnvidia-cfg itself; runtime consumers use the packaged libnvidia-cfg.so.1. Dev symlinks are intentionally not shipped in a runtime package." },
-        { "pattern": "^libcuda\\.so", "reason": "CUDA compute is outside the pilot domains (EGL/GLX/Vulkan/GBM/NVML). Unversioned .so.1 form included." },
         { "pattern": "^libcudadebugger\\.so", "reason": "CUDA debugger attach path; not in pilot domains." },
         { "pattern": "^libnvidia-(ptxjitcompiler|nvvm|nvvm70|tileiras)\\.so", "reason": "Legacy PTX/SPIR-V compute compilers and RT compiler backend, reached by runtime loading, not DT_NEEDED (guest build 2026-11-22 confirmed only libnvidia-gpucomp is hard-linked; gpucomp is packaged). Vulkan compute pipelines and ray tracing remain unresolved for the pilot and must be re-validated on ASUS hardware before these are shipped." },
         { "pattern": "^libnvidia-rtcore\\.so", "reason": "Vulkan ray tracing backend; not exercised by the pilot offload gate." },

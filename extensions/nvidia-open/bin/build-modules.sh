@@ -49,7 +49,8 @@ for tool in gcc g++ make rpm2cpio cpio tar modinfo; do
     command -v "$tool" >/dev/null || die "Missing module build tool: $tool"
 done
 
-rpm2cpio kernel-devel.rpm | cpio -idmu --quiet
+# cpio stops at the trailer. Drain RPM padding so rpm2cpio can finish without SIGPIPE.
+rpm2cpio kernel-devel.rpm | { cpio -idmu --quiet && cat >/dev/null; }
 tar -xf source.tar.gz
 source_dir="$work/open-gpu-kernel-modules-$version"
 kernel_dir="$work/usr/src/kernels/$kernel"

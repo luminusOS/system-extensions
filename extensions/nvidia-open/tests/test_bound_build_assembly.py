@@ -241,8 +241,12 @@ class BoundBuildAssemblyTests(unittest.TestCase):
             "gcc": "#!/bin/sh\nexit 0\n",
             "g++": "#!/bin/sh\nexit 0\n",
             "sha256sum": '#!/bin/sh\nif [ "$1" = --status ]; then exit 0; fi\nexec /usr/bin/sha256sum "$@"\n',
-            "rpm2cpio": "#!/bin/sh\nexit 0\n",
-            "cpio": '#!/bin/sh\nmkdir -p "usr/src/kernels/$TEST_KERNEL"; touch "usr/src/kernels/$TEST_KERNEL/Module.symvers"\n',
+            "rpm2cpio": "#!/bin/sh\necho TRAILER!!!\nexec head -c 2M /dev/zero\n",
+            "cpio": (
+                '#!/bin/sh\nread -r trailer && [ "$trailer" = "TRAILER!!!" ] || exit 1\n'
+                'mkdir -p "usr/src/kernels/$TEST_KERNEL"\n'
+                'touch "usr/src/kernels/$TEST_KERNEL/Module.symvers"\n'
+            ),
             "tar": "#!/bin/sh\nmkdir -p open-gpu-kernel-modules-620.70.06; touch open-gpu-kernel-modules-620.70.06/Makefile\n",
             "make": '#!/bin/sh\nmkdir -p "$2/kernel-open"; for m in nvidia nvidia-modeset nvidia-drm nvidia-uvm; do printf "%s" "$m" > "$2/kernel-open/$m.ko"; done\n',
             "modinfo": f'#!/bin/sh\ncase "$2" in vermagic) echo "$TEST_KERNEL SMP";; version) echo 620.70.06;; signer) {signer_cmd};; esac\n',
