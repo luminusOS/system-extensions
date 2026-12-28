@@ -81,4 +81,4 @@ class HostedWorkflowTests(unittest.TestCase):
 
     def test_vendor_packaging_manifest_bytes_unchanged(self):
         self.assertEqual(hashlib.sha256(VENDOR_MANIFEST.read_bytes()).hexdigest(),
-                         "fc692d17f66c137a43c3f3f6871a438cbc30300ccbe4f131f6abc1732e754b81")
+                         "5d39e374604cd70bacbdb80fd84444243803d87df47228e3747d34a3a001a31b")

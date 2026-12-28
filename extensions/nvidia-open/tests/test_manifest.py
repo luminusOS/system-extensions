@@ -110,6 +110,13 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(any(s["archive"] == "libnvidia-gpucomp.so.620.70.06" for s in rt["files"]),
                         "guest build proved libnvidia-eglcore/glcore DT_NEED gpucomp; it must ship")
 
+    def test_libcuda_is_packaged_for_container_tools(self):
+        rt = pkg_by_name("nvidia-runtime")
+        self.assertIn("usr/lib64/libcuda.so.620.70.06", {s["install"] for s in rt["files"]},
+                      "Toolbx and nvidia-container-toolkit locate the driver through libcuda.so.<version>")
+        self.assertIn({"install": "usr/lib64/libcuda.so.1", "target": "libcuda.so.620.70.06"},
+                      rt["symlinks"])
+
     def test_dlopen_excludes_compile(self):
         for p in M["packages"]:
             for spec in p.get("dlopen_excludes", []):
