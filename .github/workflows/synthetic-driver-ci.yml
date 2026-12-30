@@ -12,7 +12,7 @@ permissions:
 jobs:
   source-checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -22,14 +22,42 @@ jobs:
       - name: Check recipe shell syntax
         shell: bash
         run: for script in extensions/nvidia-open/bin/*.sh; do bash -n "$script"; done
+      - name: Install workflow test dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-yaml
       - name: Test recipe source
         run: |
           umask 022
           python3 -m unittest discover -s extensions/nvidia-open/tests
       - name: Test synthetic build and handoff
         run: python3 -m unittest discover -s tests/driver-ci -v
-      - name: Test workflow identity policies
-        run: python3 -m unittest discover -s .github/tests -p test_repository_identity.py
+      - name: Test snapd and its private handoff
+        run: |
+          docker build --target tools -f extensions/snapd/Containerfile -t snapd-tools .
+          trap 'docker image rm snapd-tools' EXIT
+          docker run --rm --network=none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,nosuid,nodev,exec,size=1g \
+            --mount type=bind,src="$GITHUB_WORKSPACE",dst=/work,readonly \
+            --workdir /work snapd-tools bash -eu -c '
+              for suite in extensions/snapd/tests tests/snapd/{collector,prep,withdraw,vm}; do
+                python3 -B -m unittest discover -s "$suite"
+              done'
+      - name: Test workflow policies
+        run: python3 -m unittest discover -s .github/tests
+      - name: Test OIDC identities
+        run: node --test .github/tests/oidc-handoff.test.cjs .github/tests/oidc-probe.test.mjs
+      - name: Check out the images archive validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: luminusOS/images
+          ref: 8978430d63cb7f6b7ebbc8e89f167fc4d92846e6
+          path: consumer
+          sparse-checkout: .github/scripts/workflow
+          persist-credentials: false
+      - name: Test candidate archives against images
+        env:
+          IMAGES_CHECKOUT: ${{ github.workspace }}/consumer
+        run: python3 -m unittest discover -s tests/integration
 
   sandbox-proof:
     if: github.repository == 'luminusOS/system-extensions' && github.repository_id == '1474434141' && github.event_name == 'pull_request'

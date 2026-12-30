@@ -51,7 +51,14 @@ def validate_kernel_url(url):
 
 
 def validate_pins(raw):
-    return notices.load_pins_json(raw)
+    pins = notices.repo_pins() | {
+        "NVIDIA-acknowledgements.html": "17d426f315c87081cbca12220db4acd9d9c321ff053761ed3b29289b8259ff43",
+        "NVIDIA-supported-gpus-LICENSE": "e14ea9d08a233060042b0f66131fb46aff3f5f96359256797c49cc33f75211c5",
+        "kernel-open-COPYING": "d8e96d29bc323000e7ba56102d77c88226a7a3d0d94e2081cb4b071ae9de4a06",
+    }
+    if raw != "" and notices.load_pins_json(raw) != pins:
+        raise ValueError("unexpected hosted notice pins")
+    return notices.validate_pins(pins)
 
 
 def producer(env):

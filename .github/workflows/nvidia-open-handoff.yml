@@ -12,13 +12,17 @@ on:
         type: string
         required: true
       notice_pins_json:
-        description: Source and notice SHA-256 pins
+        description: Optional cross-check against the recipe's source and notice pins
         type: string
-        required: true
+        required: false
       dry_run:
-        description: Build without uploading to staging
+        description: Build without delivering a candidate
         type: boolean
         default: true
+      github_artifact:
+        description: Deliver an attested public GitHub artifact instead of a private relay upload
+        type: boolean
+        default: false
       oidc_diagnostic:
         description: Verify handoff OIDC identity without building or publishing
         type: boolean
@@ -34,6 +38,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     outputs:
       archive_key: ${{ steps.publish.outputs.archive_key }}
       receipt_key: ${{ steps.publish.outputs.receipt_key }}
@@ -45,11 +50,17 @@ jobs:
       sha: ${{ steps.publish.outputs.sha }}
     steps:
       - name: Enforce trusted context
-        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch'
+        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch' || !github.ref_protected
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test NVIDIA recipe and handoff
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_URL: ""
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ""
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s extensions/nvidia-open/tests
       - name: Download and verify inputs
         env:
           TARGET_JSON: ${{ inputs.target_json }}
@@ -69,8 +80,36 @@ jobs:
         id: publish
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          DELIVER_ARTIFACT: ${{ inputs.github_artifact }}
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 extensions/nvidia-open/bin/hosted-handoff-run.py publish
+      - name: Attest NVIDIA candidate
+        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/nvidia-handoff-${{ github.run_id }}-${{ github.run_attempt }}/work/out/candidate.tar
+          push-to-registry: false
+          create-storage-record: false
+          show-summary: false
+      - name: Collect candidate proof
+        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          test -s "$BUNDLE"
+          install -m 600 "$BUNDLE" "$RUNNER_TEMP/nvidia-handoff-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/work/out/candidate.bundle"
+      - name: Deliver NVIDIA candidate
+        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nvidia-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/nvidia-handoff-${{ github.run_id }}-${{ github.run_attempt }}/work/out/candidate.tar
+            ${{ runner.temp }}/nvidia-handoff-${{ github.run_id }}-${{ github.run_attempt }}/work/out/candidate.bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Remove private scratch
         if: always()
         env:
@@ -88,7 +127,7 @@ jobs:
       id-token: write
     steps:
       - name: Enforce trusted context
-        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch'
+        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch' || !github.ref_protected
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

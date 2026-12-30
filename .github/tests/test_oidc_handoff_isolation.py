@@ -96,5 +96,23 @@ class IsolationTests(unittest.TestCase):
         self.assertNotIn("env", diagnostic)
         self.assertNotIn("environment", diagnostic)
 
+    def test_upload_is_opt_in_and_includes_only_the_candidate_and_proof(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
+        inputs = workflow[True]["workflow_dispatch"]["inputs"]
+        self.assertIs(inputs["dry_run"]["default"], True)
+        self.assertIs(inputs["github_artifact"]["default"], False)
+        self.assertIs(inputs["notice_pins_json"]["required"], False)
+        job = workflow["jobs"]["handoff"]
+        self.assertEqual(job["permissions"], {
+            "contents": "read", "id-token": "write", "attestations": "write",
+        })
+        self.assertEqual(job["steps"][-1]["if"], "always()")
+        for step in job["steps"][-4:-1]:
+            self.assertEqual(step["if"], "${{ !inputs.dry_run && inputs.github_artifact }}")
+        upload = job["steps"][-2]["with"]
+        self.assertEqual(upload["if-no-files-found"], "error")
+        self.assertEqual([Path(p).name for p in upload["path"].splitlines()],
+                         ["candidate.tar", "candidate.bundle"])
+
 if __name__ == "__main__":
     unittest.main()

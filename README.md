@@ -34,6 +34,10 @@ device. Run `just test-snapd` for the snapd suite alone. Install
 the image and policy checks. The [offline VM test](tests/snapd/) runs
 separately and requires KVM.
 
+Pull requests also check the handoff against a pinned `images` checkout.
+To check compatibility with a local `images` tree, set `IMAGES_CHECKOUT`
+to its absolute path and run `python3 -B -m unittest discover -s tests/integration`.
+
 ## Build a candidate
 
 Browse [`extensions/`](extensions/) for recipe scripts and pinned input
@@ -42,9 +46,10 @@ build commands and the arguments they take. Review the recipe's input
 manifest before supplying your own inputs.
 
 > [!IMPORTANT]
-> This is a public source repository. Keep candidate binaries and build
-> credentials out of Git history, releases, and public Actions artifacts.
-> A local candidate is not an installable LuminusOS update.
+> Keep binaries and credentials out of Git history and releases. Only the
+> [NVIDIA handoff](docs/candidate-handoff.md#hosted-nvidia-candidates) can
+> publish a public candidate artifact. Keep snapd transfers private.
+> An unsigned candidate is not an installable LuminusOS update.
 
 ## Build and release responsibilities
 

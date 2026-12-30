@@ -45,7 +45,9 @@ class WorkflowTests(unittest.TestCase):
                      "github.repository_id", "1474434141", "github.event_name",
                      "if: always()", "persist-credentials: false"):
             self.assertIn(item, text)
-        self.assertNotIn("upload-artifact", text)
+        self.assertEqual(text.count("actions/upload-artifact@"), 1)
+        self.assertLess(text.index("unittest discover"), text.index("actions/attest@"))
+        self.assertLess(text.index("actions/attest@"), text.index("actions/upload-artifact@"))
         self.assertNotIn("actions/cache", text)
         for line in text.splitlines():
             if "run:" in line:
@@ -106,3 +108,26 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn("token", text)
                 self.assertIn(f"dry_run={dry}", text)
                 self.assertEqual("archive_key=" in text, dry == "false")
+
+    def test_artifact_delivery_never_sends_the_archive_to_the_relay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "work/out/candidate.tar"
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b"x" * 10240)
+            archive.chmod(0o600)
+            env = {"GITHUB_RUN_ID": "12", "GITHUB_RUN_ATTEMPT": "1",
+                   "GITHUB_SHA": "a" * 40, "GITHUB_OUTPUT": str(root / "output"),
+                   "GITHUB_STEP_SUMMARY": str(root / "summary"),
+                   "DRY_RUN": "false", "DELIVER_ARTIFACT": "true"}
+            with patch.dict(os.environ, env), patch.object(runner, "run_quiet") as relay:
+                runner.publish(root)
+                relay.assert_not_called()
+                text = (root / "output").read_text()
+                self.assertIn("dry_run=false", text)
+                self.assertIn("archive_sha256=" + hashlib.sha256(archive.read_bytes()).hexdigest(), text)
+                self.assertNotIn("archive_key=", text)
+                archive.parent.rename(root / "outside")
+                archive.parent.symlink_to(root / "outside")
+                with self.assertRaises(ValueError):
+                    runner.publish(root)

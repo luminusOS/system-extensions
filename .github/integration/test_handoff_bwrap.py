@@ -25,14 +25,31 @@ class SandboxIntegrationTests(unittest.TestCase):
                     for forbidden in ("prepare", "build", "publish", "cleanup", "relay", "sign"):
                         self.assertNotIn(forbidden, calls[0])
                 else:
-                    self.assertEqual([call.split()[-1] for call in calls], ["prepare", "build", "publish", "cleanup"])
+                    self.assertEqual([call.split()[-1] for call in calls], [
+                        "extensions/nvidia-open/tests", "prepare", "build", "publish", "cleanup"])
+
+    def test_only_a_successful_public_build_attests_and_uploads(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
+        public = {"dry_run": False, "github_artifact": True}
+        for inputs, failure, expected in (
+            (public, None, ["actions/checkout", "actions/attest", "actions/upload-artifact"]),
+            (public | {"dry_run": True}, None, ["actions/checkout"]),
+            (public | {"github_artifact": False}, None, ["actions/checkout"]),
+            (public, "-m unittest discover -s extensions/nvidia-open/tests", ["actions/checkout"]),
+            (public, "extensions/nvidia-open/bin/hosted-handoff-run.py publish", ["actions/checkout"]),
+        ):
+            with self.subTest(inputs=inputs, failure=failure):
+                result = replay(workflow, False, inputs, fail_command=failure)
+                self.assertEqual(result["failed"], bool(failure))
+                self.assertEqual([a.split("@")[0] for a in result["actions"]], expected)
+                self.assertTrue(result["calls"][-1].endswith(" cleanup"))
 
     def test_guard_and_failure_paths_in_both_modes(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
         for diagnostic in (True, False):
             for context in ({"repository": "example/other"},
                             {"repository_id": "1"}, {"ref": "refs/heads/other"},
-                            {"event": "push"}):
+                            {"event": "push"}, {"ref_protected": False}):
                 with self.subTest(diagnostic=diagnostic, context=context):
                     result = replay(workflow, diagnostic, context)
                     self.assertTrue(result["failed"])
@@ -44,7 +61,8 @@ class SandboxIntegrationTests(unittest.TestCase):
             result = replay(workflow, diagnostic, {}, fail_command=failure)
             self.assertTrue(result["failed"])
             self.assertEqual([c.split()[-1] for c in result["calls"]],
-                             [".github/oidc-handoff.cjs"] if diagnostic else ["prepare", "build", "cleanup"])
+                             [".github/oidc-handoff.cjs"] if diagnostic else [
+                                 "extensions/nvidia-open/tests", "prepare", "build", "cleanup"])
 
 
 if __name__ == "__main__":

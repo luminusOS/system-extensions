@@ -61,9 +61,9 @@ def docker_command(scratch, recipe, image, uid, gid):
     ]
 
 
-def public_summary(result, dry_run, identity):
+def public_summary(result, dry_run, identity, *, artifact=False):
     required = {"archive_sha256", "archive_size"}
-    if not dry_run:
+    if not dry_run and not artifact:
         required |= {"archive_key", "receipt_key"}
     if type(result) is not dict or set(result) != required:
         raise ValueError("invalid result fields")
@@ -77,7 +77,7 @@ def public_summary(result, dry_run, identity):
             or not isinstance(identity["sha"], str)
             or re.fullmatch("[0-9a-f]{40}", identity["sha"]) is None):
         raise ValueError("invalid public result")
-    if not dry_run:
+    if not dry_run and not artifact:
         prefix = f"candidates/1474434141/{identity['run_id']}/{identity['run_attempt']}/"
         if (result["archive_key"] != prefix + "candidate.tar"
                 or result["receipt_key"] != prefix + "receipt.json"):
@@ -144,6 +144,8 @@ def build(scratch, image):
 
 def publish(scratch):
     archive = scratch / "work/out/candidate.tar"
+    if archive.resolve(strict=True) != scratch.resolve(strict=True) / "work/out/candidate.tar":
+        raise ValueError("candidate archive escapes scratch")
     fd = os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as file:
         before = os.fstat(file.fileno())
@@ -157,10 +159,12 @@ def publish(scratch):
             raise ValueError("candidate archive changed")
         size = before.st_size
     dry_run = os.environ["DRY_RUN"] == "true"
-    if os.environ["DRY_RUN"] not in ("true", "false"):
-        raise ValueError("invalid dry-run value")
+    delivery = os.environ.get("DELIVER_ARTIFACT", "false")
+    if any(value not in ("true", "false") for value in (os.environ["DRY_RUN"], delivery)):
+        raise ValueError("invalid delivery mode")
+    artifact = delivery == "true"
     result = {"archive_sha256": digest, "archive_size": size}
-    if not dry_run:
+    if not dry_run and not artifact:
         output = run_quiet([sys.executable, str(HERE / "relay-upload.py"), str(archive),
                             "--relay-url", RELAY, "--audience", AUDIENCE])
         result = json.loads(output)
@@ -169,7 +173,7 @@ def publish(scratch):
     identity = {"run_id": int(os.environ["GITHUB_RUN_ID"]),
                 "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
                 "sha": os.environ["GITHUB_SHA"]}
-    summary = public_summary(result, dry_run, identity)
+    summary = public_summary(result, dry_run, identity, artifact=artifact)
     lines = [f"{key}={str(value).lower() if isinstance(value, bool) else value}"
              for key, value in summary.items()]
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
