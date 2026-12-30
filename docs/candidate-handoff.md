@@ -13,7 +13,7 @@ Its checksums detect corruption; they do not authenticate the producer.
    build unsigned open modules against the supplied kernel and keep those
    separate from the byte-pinned userspace and GA10x blobs. Include the
    matching source and original notices for the final companion.
-3. **Admit privately.** `images` verifies the approved producer workflow and
+3. **Verify provenance.** `images` verifies the approved producer workflow and
    run identity from trusted provenance independent of the candidate
    metadata. It checks exact file names, sizes, hashes and target identity.
    Mismatches or missing provenance are refusals. Do not pass production
@@ -135,13 +135,31 @@ existing `docs/images/nvidia-open-source-build.md` lab procedure in the
 workspace. The legacy fixed-pin invocation remains available for recipe
 verification.
 
+## Hosted NVIDIA candidates
+
+`images` requests `nvidia-open-handoff.yml` on protected `main` for a frozen
+Workstation target. The recipe fixes all five source and notice hashes for
+620.70.06. If supplied, `notice_pins_json` must match them exactly. The job
+tests the recipe, downloads the pinned inputs and builds offline. A dry run
+stops before attestation or delivery.
+
+With `dry_run=false` and `github_artifact=true`, the job attests the exact
+`candidate.tar` and keeps it alongside `candidate.bundle` for seven days in
+`nvidia-candidate-<run_id>-<attempt>`. Both files are public. The candidate
+contains unsigned modules, runtime, firmware, sources and notices. `images`
+checks the producer commit, run, attestation and target before requesting
+module signing. An interrupted run cannot authorize signing.
+
+Leaving `github_artifact=false` with `dry_run=false` keeps the existing
+private relay available during rollout. The snapd workflow always uses its
+own private handoff and manifest approval.
+
 `nvidia-open-candidate.yml` defines a build-and-verify job, not an admission
 producer. It has no repository variable configuration. It runs only on a
 manual dispatch of canonical `main`, with the fixed recipe pin
 `7.3.6-300.fc45.x86_64`. That pin is not evidence of support for an `images`
 target. The workflow does not construct a target identity or emit an admission
-archive. The interface for an authenticated, immutable `images` target is
-deferred; admission, signing, and promotion stay in `images`.
+archive. Admission, signing, and promotion stay in `images`.
 
 The job verifies the vendor `.run`, open source tarball and kernel-devel RPM
 against their SHA-256 pins. The RPM's signed Koji URL is not an RPM signature

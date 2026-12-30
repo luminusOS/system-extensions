@@ -19,14 +19,32 @@ class RepositoryIdentityTests(unittest.TestCase):
             "\n  sandbox-proof:", 1
         )[0]
         self.assertNotRegex(source, r"(?m)^    if:")
-        self.assertIn(
-            "python3 -m unittest discover -s .github/tests -p test_repository_identity.py",
-            source,
-        )
+        self.assertRegex(source, r"(?m)^\s*run: python3 -m unittest discover -s \.github/tests$")
+        for suite in ("extensions/snapd/tests", "tests/snapd/{collector,prep,withdraw,vm}"):
+            self.assertIn(suite, source)
+        self.assertIn("--target tools -f extensions/snapd/Containerfile", source)
+        self.assertIn("--network=none", source)
+        self.assertIn("--read-only", source)
+        self.assertIn("--cap-drop=ALL", source)
+        self.assertNotIn("apt-get install -y --no-install-recommends squashfs-tools", source)
 
     def test_handoff_requires_future_name_and_immutable_id(self):
         workflow = (ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text()
         self.assert_handoff_guard(workflow)
+
+    def test_producer_checks_archives_against_a_pinned_consumer(self):
+        import yaml
+
+        workflow = yaml.safe_load((ROOT / ".github/workflows/synthetic-driver-ci.yml").read_text())
+        steps = workflow["jobs"]["source-checks"]["steps"]
+        contract = next(step for step in steps if "tests/integration" in step.get("run", ""))
+        checkout = steps[steps.index(contract) - 1]
+        self.assertRegex(checkout["uses"], r"^actions/checkout@[a-f0-9]{40}$")
+        inputs = checkout["with"]
+        self.assertEqual(inputs["repository"], "luminusOS/images")
+        self.assertRegex(inputs["ref"], r"^[a-f0-9]{40}$")
+        self.assertFalse(inputs["persist-credentials"])
+        self.assertEqual(contract["env"]["IMAGES_CHECKOUT"], "${{ github.workspace }}/" + inputs["path"])
 
     def assert_handoff_guard(self, workflow):
         top_lines = re.findall(r"(?m)^[^ \t#\n].*$", workflow)
@@ -82,7 +100,7 @@ class RepositoryIdentityTests(unittest.TestCase):
                     "        if: github.repository != 'luminusOS/system-extensions' || "
                     "github.repository_id != '1474434141' || "
                     "github.ref != 'refs/heads/main' || "
-                    "github.event_name != 'workflow_dispatch'"
+                    "github.event_name != 'workflow_dispatch' || !github.ref_protected"
                 ),
                 "        run: exit 1",
             ],

@@ -318,13 +318,13 @@ class ExportTests(unittest.TestCase):
         channel.return_value.__enter__.return_value = self.channel
         self.enterContext(patch.object(guest_export, "SERIAL", Path("/dev/null")))
         self.enterContext(patch.object(guest_request, "GuestIO", return_value=self.io))
-        original = os.fstat
-        self.enterContext(patch.object(os, "fstat", side_effect=lambda fd:
-                                      terminal if fd == 3 else original(fd)))
+        guest_os = self.enterContext(patch.object(guest_export, "os", wraps=os))
+        guest_os.path = os.path
+        guest_os.fstat.return_value = terminal
         writes = []
-        self.enterContext(patch.object(os, "write", side_effect=lambda fd, msg:
-                                      writes.append((fd, msg)) or len(msg)))
+        guest_os.write.side_effect = lambda fd, msg: writes.append((fd, msg)) or len(msg)
         self.assertEqual(guest_export.main([guest_export.CONFIRM]), 0)
+        guest_os.fstat.assert_called_once_with(3)
         self.assertEqual(writes, [(3, (lab.STAGE_PREFIX + stage + "\n").encode())
                                   for stage in lab.STAGES])
         self.channel.seek(0)

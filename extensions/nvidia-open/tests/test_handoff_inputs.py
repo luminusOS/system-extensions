@@ -46,12 +46,12 @@ class HandoffInputTests(unittest.TestCase):
                 self.helper.validate_kernel_url(url)
 
     def test_notice_pins_include_repository_pins(self):
-        pins = dict.fromkeys(self.notices.PAYLOAD_FILES, "a" * 64)
-        pins.update(self.notices.repo_pins())
+        pins = self.helper.validate_pins("")
+        self.assertEqual(set(pins), set(self.notices.PAYLOAD_FILES))
         self.assertEqual(self.helper.validate_pins(json.dumps(pins)), pins)
-        pins["NVIDIA-LICENSE"] = "a" * 64
-        with self.assertRaises(ValueError):
-            self.helper.validate_pins(json.dumps(pins))
+        for name in pins:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.helper.validate_pins(json.dumps(pins | {name: "a" * 64}))
 
     def test_producer_only_accepts_expected_repository_and_workflow(self):
         env = {
@@ -94,14 +94,12 @@ class HandoffInputTests(unittest.TestCase):
             "kernel": "7.3.6-300.fc45.x86_64",
             "kernel_devel_sha256": "a" * 64,
         }
-        pins = dict.fromkeys(self.notices.PAYLOAD_FILES, "a" * 64)
-        pins.update(self.notices.repo_pins())
         new, old = "luminusOS/system-extensions", "luminusOS/hardware-support"
         suffix = "/.github/workflows/nvidia-open-handoff.yml@refs/heads/main"
         env = {
             "TARGET_JSON": json.dumps(target),
             "KERNEL_DEVEL_URL": "https://kojipkgs.fedoraproject.org/packages/kernel/7/300/x/kernel-devel.rpm",
-            "NOTICE_PINS_JSON": json.dumps(pins),
+            "NOTICE_PINS_JSON": "",
             "GITHUB_SHA": "a" * 40,
             "GITHUB_RUN_ID": "123",
             "GITHUB_RUN_ATTEMPT": "2",
@@ -144,6 +142,7 @@ class HandoffInputTests(unittest.TestCase):
                     if accepted:
                         runner.prepare(scratch)
                         config = json.loads((scratch / "work/config.json").read_text())
+                        self.assertEqual(json.loads(config["pins"]), self.helper.validate_pins(""))
                         self.assertEqual(
                             json.loads(config["producer"])["repository"], new
                         )

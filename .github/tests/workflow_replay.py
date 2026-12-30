@@ -6,7 +6,7 @@ CURRENT = "luminusOS/system-extensions"
 GUARD = (
     "github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || "
     "github.ref != 'refs/heads/main' || "
-    "github.event_name != 'workflow_dispatch'"
+    "github.event_name != 'workflow_dispatch' || !github.ref_protected"
 )
 CHECKOUT = {
     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -18,9 +18,16 @@ NO_OIDC = {
     "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "",
     "PYTHONDONTWRITEBYTECODE": "1",
 }
+PUBLIC = "${{ !inputs.dry_run && inputs.github_artifact }}"
+OUTPUT = "${{ runner.temp }}/nvidia-handoff-${{ github.run_id }}-${{ github.run_attempt }}/work/out"
 HANDOFF = [
     CONTEXT,
     CHECKOUT,
+    {
+        "name": "Test NVIDIA recipe and handoff",
+        "env": NO_OIDC,
+        "run": "python3 -m unittest discover -s extensions/nvidia-open/tests",
+    },
     {
         "name": "Download and verify inputs",
         "env": {
@@ -39,8 +46,35 @@ HANDOFF = [
     {
         "name": "Publish public metadata",
         "id": "publish",
-        "env": {"DRY_RUN": "${{ inputs.dry_run }}", "PYTHONDONTWRITEBYTECODE": "1"},
+        "env": {"DRY_RUN": "${{ inputs.dry_run }}",
+                "DELIVER_ARTIFACT": "${{ inputs.github_artifact }}",
+                "PYTHONDONTWRITEBYTECODE": "1"},
         "run": "python3 extensions/nvidia-open/bin/hosted-handoff-run.py publish",
+    },
+    {
+        "name": "Attest NVIDIA candidate",
+        "if": PUBLIC,
+        "id": "attest",
+        "uses": "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
+        "with": {"subject-path": OUTPUT + "/candidate.tar", "push-to-registry": False,
+                 "create-storage-record": False, "show-summary": False},
+    },
+    {
+        "name": "Collect candidate proof",
+        "if": PUBLIC,
+        "env": {"BUNDLE": "${{ steps.attest.outputs.bundle-path }}"},
+        "run": 'test -s "$BUNDLE"\ninstall -m 600 "$BUNDLE" '
+               '"$RUNNER_TEMP/nvidia-handoff-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/work/out/candidate.bundle"\n',
+    },
+    {
+        "name": "Deliver NVIDIA candidate",
+        "if": PUBLIC,
+        "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+        "with": {
+            "name": "nvidia-candidate-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": OUTPUT + "/candidate.tar\n" + OUTPUT + "/candidate.bundle\n",
+            "if-no-files-found": "error", "compression-level": 0, "retention-days": 7,
+        },
     },
     {
         "name": "Remove private scratch",
@@ -87,13 +121,15 @@ def replay(workflow, diagnostic, context, fail_command=None):
         or context.get("repository_id", "1474434141") != "1474434141"
         or context.get("ref", "refs/heads/main") != "refs/heads/main"
         or context.get("event", "workflow_dispatch") != "workflow_dispatch"
+        or not context.get("ref_protected", True)
     )
     steps = DIAGNOSTIC if diagnostic else HANDOFF
     actions = []
     failed = False
     with tempfile.TemporaryDirectory(prefix="handoff-replay-") as temp:
         root = Path(temp)
-        for command in ("node", "python3"):
+        (root / "proof").write_text("fixture")
+        for command in ("node", "python3", "install"):
             stub = root / command
             stub.write_text(
                 "#!/bin/sh\n[ ! -e /etc/passwd ] && [ ! -e /proc/net ] || exit 3\n"
@@ -141,6 +177,10 @@ def replay(workflow, diagnostic, context, fail_command=None):
                     "--setenv",
                     "FAIL_COMMAND",
                     fail_command or "",
+                    "--setenv", "BUNDLE", "/work/proof",
+                    "--setenv", "RUNNER_TEMP", "/work",
+                    "--setenv", "GITHUB_RUN_ID", "12",
+                    "--setenv", "GITHUB_RUN_ATTEMPT", "1",
                     "/bin/bash",
                     "-eu",
                     "-c",
@@ -156,6 +196,9 @@ def replay(workflow, diagnostic, context, fail_command=None):
                     failed = execute(step["run"]) != 0
                 continue
             if failed and step.get("if") != "always()":
+                continue
+            if step.get("if") == PUBLIC and (
+                    context.get("dry_run", True) or not context.get("github_artifact", False)):
                 continue
             if "uses" in step:
                 actions.append(step["uses"])
