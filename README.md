@@ -46,9 +46,11 @@ build commands and the arguments they take. Review the recipe's input
 manifest before supplying your own inputs.
 
 > [!IMPORTANT]
-> Keep binaries and credentials out of Git history and releases. Only the
+> Keep binaries and credentials out of Git history. Only the
 > [NVIDIA handoff](docs/candidate-handoff.md#hosted-nvidia-candidates) can
-> publish a public candidate artifact. Keep snapd transfers private.
+> publish public candidates. It checks the signed Workstation image daily
+> and publishes a prerelease when the target or recipe changes. Keep snapd
+> transfers private.
 > An unsigned candidate is not an installable LuminusOS update.
 
 ## Build and release responsibilities

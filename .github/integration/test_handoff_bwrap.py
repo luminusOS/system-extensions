@@ -33,6 +33,9 @@ class SandboxIntegrationTests(unittest.TestCase):
         public = {"dry_run": False, "github_artifact": True}
         for inputs, failure, expected in (
             (public, None, ["actions/checkout", "actions/attest", "actions/upload-artifact"]),
+            ({"event":"schedule"}, None, ["actions/checkout", "actions/attest", "actions/upload-artifact"]),
+            ({"independent":True,"dry_run":False}, None, ["actions/checkout", "actions/attest", "actions/upload-artifact"]),
+            ({"independent":True,"dry_run":True}, None, ["actions/checkout"]),
             (public | {"dry_run": True}, None, ["actions/checkout"]),
             (public | {"github_artifact": False}, None, ["actions/checkout"]),
             (public, "-m unittest discover -s extensions/nvidia-open/tests", ["actions/checkout"]),

@@ -1,16 +1,22 @@
 name: NVIDIA open candidate handoff
 
 on:
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
+      independent:
+        description: Discover the signed testing Workstation and prepare its NVIDIA prerelease
+        type: boolean
+        default: false
       target_json:
-        description: Canonical target JSON
+        description: Canonical target JSON for a supplied target only
         type: string
-        required: true
+        required: false
       kernel_devel_url:
-        description: Fedora Koji kernel-devel RPM URL
+        description: Fedora Koji kernel-devel RPM URL for a supplied target only
         type: string
-        required: true
+        required: false
       notice_pins_json:
         description: Optional cross-check against the recipe's source and notice pins
         type: string
@@ -32,7 +38,8 @@ permissions: {}
 
 jobs:
   handoff:
-    if: ${{ !inputs.oidc_diagnostic }}
+    needs: discover
+    if: ${{ !cancelled() && !failure() && !inputs.oidc_diagnostic && needs.discover.outputs.exists != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -40,6 +47,7 @@ jobs:
       id-token: write
       attestations: write
     outputs:
+      artifact_id: ${{ steps.delivery.outputs.artifact-id }}
       archive_key: ${{ steps.publish.outputs.archive_key }}
       receipt_key: ${{ steps.publish.outputs.receipt_key }}
       archive_sha256: ${{ steps.publish.outputs.archive_sha256 }}
@@ -50,7 +58,7 @@ jobs:
       sha: ${{ steps.publish.outputs.sha }}
     steps:
       - name: Enforce trusted context
-        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch' || !github.ref_protected
+        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || (github.event_name != 'workflow_dispatch' && github.event_name != 'schedule') || !github.ref_protected
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,8 +71,8 @@ jobs:
         run: python3 -m unittest discover -s extensions/nvidia-open/tests
       - name: Download and verify inputs
         env:
-          TARGET_JSON: ${{ inputs.target_json }}
-          KERNEL_DEVEL_URL: ${{ inputs.kernel_devel_url }}
+          TARGET_JSON: ${{ needs.discover.outputs.target || inputs.target_json }}
+          KERNEL_DEVEL_URL: ${{ needs.discover.outputs.url || inputs.kernel_devel_url }}
           NOTICE_PINS_JSON: ${{ inputs.notice_pins_json }}
           ACTIONS_ID_TOKEN_REQUEST_URL: ""
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: ""
@@ -79,12 +87,12 @@ jobs:
       - name: Publish public metadata
         id: publish
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
-          DELIVER_ARTIFACT: ${{ inputs.github_artifact }}
+          DRY_RUN: ${{ github.event_name != 'schedule' && inputs.dry_run }}
+          DELIVER_ARTIFACT: ${{ github.event_name == 'schedule' || inputs.independent || inputs.github_artifact }}
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 extensions/nvidia-open/bin/hosted-handoff-run.py publish
       - name: Attest NVIDIA candidate
-        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        if: ${{ github.event_name == 'schedule' || (!inputs.dry_run && (inputs.independent || inputs.github_artifact)) }}
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
@@ -93,14 +101,15 @@ jobs:
           create-storage-record: false
           show-summary: false
       - name: Collect candidate proof
-        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        if: ${{ github.event_name == 'schedule' || (!inputs.dry_run && (inputs.independent || inputs.github_artifact)) }}
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           test -s "$BUNDLE"
           install -m 600 "$BUNDLE" "$RUNNER_TEMP/nvidia-handoff-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/work/out/candidate.bundle"
       - name: Deliver NVIDIA candidate
-        if: ${{ !inputs.dry_run && inputs.github_artifact }}
+        id: delivery
+        if: ${{ github.event_name == 'schedule' || (!inputs.dry_run && (inputs.independent || inputs.github_artifact)) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: nvidia-candidate-${{ github.run_id }}-${{ github.run_attempt }}
@@ -127,10 +136,89 @@ jobs:
       id-token: write
     steps:
       - name: Enforce trusted context
-        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch' || !github.ref_protected
+        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || (github.event_name != 'workflow_dispatch' && github.event_name != 'schedule') || !github.ref_protected
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify signed OIDC identity
         run: node .github/oidc-handoff.cjs
+
+  discover:
+    if: ${{ !inputs.oidc_diagnostic && (github.event_name == 'schedule' || inputs.independent) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      target: ${{ steps.select.outputs.target }}
+      url: ${{ steps.select.outputs.url }}
+      tag: ${{ steps.select.outputs.tag }}
+      title: ${{ steps.select.outputs.title }}
+      exists: ${{ steps.select.outputs.exists }}
+    steps:
+      - name: Enforce trusted context
+        if: github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || github.ref != 'refs/heads/main' || (github.event_name != 'workflow_dispatch' && github.event_name != 'schedule') || !github.ref_protected
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532
+        with:
+          cosign-release: v2.6.5
+      - name: Install registry tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
+      - name: Resolve signed testing image and approved recipe
+        id: select
+        env:
+          TARGET_JSON: ${{ inputs.target_json }}
+          KERNEL_DEVEL_URL: ${{ inputs.kernel_devel_url }}
+          NOTICE_PINS_JSON: ${{ inputs.notice_pins_json }}
+        run: python3 -B extensions/nvidia-open/bin/independent-release.py
+
+  release:
+    needs: [discover, handoff]
+    if: github.repository == 'luminusOS/system-extensions' && github.repository_id == '1474434141' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == '1' && needs.discover.outputs.tag != '' && (github.event_name == 'schedule' || (inputs.independent && !inputs.dry_run))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.discover.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.handoff.outputs.artifact_id }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/release
+      - name: Publish the attested unsigned candidate once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.discover.outputs.tag }}
+          TITLE: ${{ needs.discover.outputs.title }}
+          EXPECTED_SHA256: ${{ needs.handoff.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          [[ "$TAG" =~ ^nvidia-open-[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{64}-[0-9a-f]{64}$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test -s candidate.bundle
+          printf '%s  candidate.tar\n' "$EXPECTED_SHA256" | sha256sum --check
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp |
+            jq -e --arg tag "$TAG" 'type == "array" and length > 0 and
+              all(.[]; type == "array" and all(.[]; (.tag_name | type) == "string" and .tag_name != $tag))' >/dev/null; then
+            echo "Cannot rule out an existing draft or release for $TAG. Inspect it before retrying." >&2
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" --method POST -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" |
+            jq -e --arg ref "refs/tags/$TAG" --arg sha "$GITHUB_SHA" \
+              '.ref == $ref and .object.type == "commit" and .object.sha == $sha' >/dev/null; then
+            echo "Cannot reserve $TAG. Inspect the tag and release before retrying." >&2
+            exit 1
+          fi
+          gh release create "$TAG" candidate.tar candidate.bundle --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --latest=false --title "$TITLE" \
+            --notes "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"

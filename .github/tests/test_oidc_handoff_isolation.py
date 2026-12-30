@@ -1,3 +1,6 @@
+import hashlib
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -75,14 +78,14 @@ class IsolationTests(unittest.TestCase):
     def test_every_job_is_exclusively_gated(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
         self.assertEqual(workflow["permissions"], {})
-        self.assertEqual(set(workflow[True]), {"workflow_dispatch"})
+        self.assertEqual(set(workflow[True]), {"workflow_dispatch", "schedule"})
         self.assertEqual(workflow[True]["workflow_dispatch"]["inputs"]["oidc_diagnostic"]["default"], False)
         jobs = workflow["jobs"]
-        self.assertEqual(set(jobs), {"handoff", "oidc-diagnostic"})
-        self.assertEqual(jobs["handoff"]["if"], "${{ !inputs.oidc_diagnostic }}")
+        self.assertEqual(set(jobs), {"handoff", "oidc-diagnostic", "discover", "release"})
+        self.assertIn("needs.discover.outputs.exists != 'true'", jobs["handoff"]["if"])
         self.assertEqual(jobs["oidc-diagnostic"]["if"], "${{ inputs.oidc_diagnostic }}")
-        for job in jobs.values():
-            self.assertNotIn("needs", job)
+        self.assertEqual(jobs["handoff"]["needs"], "discover")
+        self.assertNotIn("needs", jobs["oidc-diagnostic"])
         self.assertEqual(jobs["handoff"]["steps"][0]["if"], jobs["oidc-diagnostic"]["steps"][0]["if"])
         diagnostic = jobs["oidc-diagnostic"]
         self.assertEqual(diagnostic["permissions"], {"contents": "read", "id-token": "write"})
@@ -108,11 +111,99 @@ class IsolationTests(unittest.TestCase):
         })
         self.assertEqual(job["steps"][-1]["if"], "always()")
         for step in job["steps"][-4:-1]:
-            self.assertEqual(step["if"], "${{ !inputs.dry_run && inputs.github_artifact }}")
+            self.assertEqual(step["if"], "${{ github.event_name == 'schedule' || (!inputs.dry_run && (inputs.independent || inputs.github_artifact)) }}")
         upload = job["steps"][-2]["with"]
         self.assertEqual(upload["if-no-files-found"], "error")
         self.assertEqual([Path(p).name for p in upload["path"].splitlines()],
                          ["candidate.tar", "candidate.bundle"])
+
+    def test_only_the_isolated_release_job_can_publish(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
+        jobs = workflow["jobs"]
+        self.assertFalse(workflow[True]["workflow_dispatch"]["inputs"]["independent"]["default"])
+        self.assertEqual(jobs["discover"]["permissions"], {"contents":"read"})
+        self.assertIn("!inputs.oidc_diagnostic", jobs["discover"]["if"])
+        self.assertEqual(jobs["discover"]["steps"][0],jobs["handoff"]["steps"][0])
+        self.assertEqual(jobs["discover"]["steps"][1]["with"]["fetch-depth"], 0)
+        job = jobs["release"]
+        self.assertEqual(job["permissions"], {"contents":"write"})
+        self.assertEqual(job["needs"], ["discover", "handoff"])
+        for guard in ("github.ref_protected", "refs/heads/main", "1474434141",
+                      "github.event_name == 'schedule'", "inputs.independent && !inputs.dry_run",
+                      "needs.discover.outputs.tag != ''"):
+            self.assertIn(guard,job["if"])
+        self.assertEqual(len(job["steps"]),2)
+        download, publish = job["steps"]
+        self.assertEqual(download["with"]["artifact-ids"], "${{ needs.handoff.outputs.artifact_id }}")
+        self.assertEqual(download["with"]["digest-mismatch"], "error")
+        self.assertNotIn("checkout",str(job))
+        self.assertNotIn("--clobber",publish["run"])
+        self.assertNotIn("--target",publish["run"])
+        self.assertIn("--verify-tag",publish["run"])
+        self.assertEqual(publish["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertIn("sha256sum --check",publish["run"])
+        self.assertIn("--prerelease",publish["run"])
+        self.assertNotIn("GH_TOKEN",str(jobs["handoff"]))
+
+    def test_release_command_rejects_partial_writes_and_occupied_tags(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
+        script = workflow["jobs"]["release"]["steps"][-1]["run"]
+        stub = r"""
+        gh() {
+            case "$1 $2" in
+                "api repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG") printf '[]' ;;
+                "api repos/$GITHUB_REPOSITORY/releases?per_page=100")
+                    [[ "$*" == "api $2 --paginate --slurp" && -n "$GH_TOKEN" ]] || return 2
+                    printf '%s' "$PAGES"
+                    return "$LIST_STATUS" ;;
+                "api repos/$GITHUB_REPOSITORY/git/refs")
+                    printf '%s\n' "$@" > "$RUNNER_TEMP/reservation"
+                    printf '{"ref":"refs/tags/%s","object":{"type":"commit","sha":"%s"}}' "$TAG" "$RESERVED_SHA"
+                    return "$CREATE_STATUS" ;;
+                "release create")
+                    printf '%s\n' "$@" > "$RUNNER_TEMP/arguments" ;;
+                *) return 2 ;;
+            esac
+        }
+        """
+        tag = "nvidia-open-620.70.06-" + "a"*64 + "-" + "b"*64
+        occupied = '[[{"tag_name":"other"}],[{"tag_name":"' + tag + '","draft":true}]]'
+        for case, changes, reserve, success in (
+            ("empty", {}, True, True),
+            ("unrelated", {"PAGES": '[[{"tag_name":"other","draft":true}]]'}, True, True),
+            ("draft without tag", {"PAGES": occupied}, False, False),
+            ("already public", {"PAGES": occupied.replace("true", "false")}, False, False),
+            ("incomplete listing", {"LIST_STATUS": "1"}, False, False),
+            ("invalid listing", {"PAGES": "[{}]"}, False, False),
+            ("concurrent tag", {"CREATE_STATUS": "1"}, True, False),
+            ("wrong commit", {"RESERVED_SHA": "f" * 40}, True, False),
+            ("corrupt", {}, False, False),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp) / "release"
+                stage.mkdir()
+                (stage / "candidate.tar").write_bytes(b"wrong" if case == "corrupt" else b"payload")
+                (stage / "candidate.bundle").write_bytes(b"attestation")
+                env = {"PATH": "/usr/bin:/bin", "RUNNER_TEMP": tmp, "GITHUB_REPOSITORY": "luminusOS/system-extensions",
+                       "TAG": tag, "TITLE": "Driver candidate", "GH_TOKEN": "dummy", "PAGES": "[[]]",
+                       "LIST_STATUS": "0", "CREATE_STATUS": "0", "RESERVED_SHA": "c"*40,
+                       "GITHUB_SHA": "c"*40, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1",
+                       "EXPECTED_SHA256": hashlib.sha256(b"payload").hexdigest()} | changes
+                result = subprocess.run(["bash","-c",stub+script],env=env,capture_output=True,check=False)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                reservation = Path(tmp) / "reservation"
+                self.assertEqual(reservation.exists(), reserve)
+                if reserve:
+                    self.assertEqual(reservation.read_text().splitlines(), [
+                        "api", "repos/luminusOS/system-extensions/git/refs", "--method", "POST",
+                        "-f", "ref=refs/tags/" + tag, "-f", "sha=" + env["GITHUB_SHA"]])
+                args = Path(tmp) / "arguments"
+                self.assertEqual(args.exists(),success)
+                if success:
+                    self.assertEqual(args.read_text().splitlines(), [
+                        "release","create",tag,"candidate.tar","candidate.bundle","--repo",env["GITHUB_REPOSITORY"],
+                        "--verify-tag","--prerelease","--latest=false","--title",env["TITLE"],
+                        "--notes","https://github.com/luminusOS/system-extensions/actions/runs/123/attempts/1"])
 
 if __name__ == "__main__":
     unittest.main()

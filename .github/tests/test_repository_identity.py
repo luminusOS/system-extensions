@@ -100,7 +100,7 @@ class RepositoryIdentityTests(unittest.TestCase):
                     "        if: github.repository != 'luminusOS/system-extensions' || "
                     "github.repository_id != '1474434141' || "
                     "github.ref != 'refs/heads/main' || "
-                    "github.event_name != 'workflow_dispatch' || !github.ref_protected"
+                    "(github.event_name != 'workflow_dispatch' && github.event_name != 'schedule') || !github.ref_protected"
                 ),
                 "        run: exit 1",
             ],

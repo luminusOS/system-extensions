@@ -1,13 +1,11 @@
 # Candidate handoff to `images`
 
-The NVIDIA build is a producer step, not an admission or release interface.
-Its checksums detect corruption; they do not authenticate the producer.
+The NVIDIA workflow publishes unsigned candidates independently. `images`
+authenticates the producer and decides which candidates can reach clients.
 
-1. **Freeze the target.** `images` supplies the target image build, OCI
-   platform manifest digest, architecture, kernel release and verified
-   `kernel-devel` identity from the frozen candidate. A moving tag, the
-   runner's active kernel, or just the NVIDIA driver version is not a target
-   identity.
+1. **Freeze the target.** Resolve the signed Workstation image or supply an
+   explicit target for the private handoff. Record the image version, OCI
+   platform manifest digest, architecture, kernel and `kernel-devel` digest.
 2. **Build and record.** `system-extensions` records the exact producer repo,
    commit, workflow/run/attempt, input pins and artifact digests. For NVIDIA,
    build unsigned open modules against the supplied kernel and keep those
@@ -137,11 +135,45 @@ verification.
 
 ## Hosted NVIDIA candidates
 
-`images` requests `nvidia-open-handoff.yml` on protected `main` for a frozen
-Workstation target. The recipe fixes all five source and notice hashes for
-620.70.06. If supplied, `notice_pins_json` must match them exactly. The job
-tests the recipe, downloads the pinned inputs and builds offline. A dry run
-stops before attestation or delivery.
+[NVIDIA open candidate handoff](../.github/workflows/nvidia-open-handoff.yml)
+checks `testing-45` daily on protected `main`. For a rehearsal, run the same
+workflow with `independent=true`, leave the target and notice fields empty,
+and keep `dry_run=true`. Clear `dry_run` to publish a missing prerelease.
+The schedule publishes automatically. No `images` run or GitHub App is needed.
+
+The producer verifies the Workstation index with the public release key in
+`extensions/nvidia-open/luminusos.pub`. Review key rotations against the
+official Workstation trust store. The unique `linux/amd64` manifest and
+config supply the version and kernel. Before extraction, the offline build
+checks the RPM digest and Fedora signature. The signed header must identify
+`kernel-devel` with epoch zero and the exact kernel version, release and
+architecture. A new upstream NVIDIA tag raises a warning; update the recipe
+and reviewed pins together.
+
+The tag is `nvidia-open-<driver>-<platform digest hex>-<recipe digest hex>`.
+The recipe digest is SHA-256 of the Git tree ID for `extensions/nvidia-open`,
+a colon and the blob ID for the handoff workflow. Changes outside those
+inputs, including snapd changes, reuse the same candidate. The release job
+receives only the archive and its attestation from the build. Its token
+can write releases in this repository; it has no Workstation signing keys.
+The prerelease notes identify the exact build attempt. A release is not
+an installable driver.
+
+The writer checks all release pages, including drafts, and reserves the
+tag at the workflow commit before uploading. Discovery reuses a candidate
+only if the tagged commit belongs to the current history and has the same
+recipe, both assets are complete, and the first workflow attempt and its
+`discover`, `handoff` and `release` jobs succeeded.
+
+If delivery stops, inspect the tag, draft, assets and first attempt. Start
+a fresh run only if neither a tag nor a release (including a draft) exists.
+Leave conflicts, incomplete uploads and cancelled or repeated runs for
+maintainer review. Never move a published tag or replace its assets. A
+reviewed recipe change creates a new tag when a replacement is needed.
+
+For a supplied target, leave `independent=false`, provide `target_json`
+and `kernel_devel_url`, and optionally cross-check `notice_pins_json`
+against all five recipe pins. A dry run stops before delivery.
 
 With `dry_run=false` and `github_artifact=true`, the job attests the exact
 `candidate.tar` and keeps it alongside `candidate.bundle` for seven days in
