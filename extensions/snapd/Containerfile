@@ -1,7 +1,10 @@
-FROM registry.fedoraproject.org/fedora@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed
+FROM registry.fedoraproject.org/fedora@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed AS tools
 RUN dnf -y --repo=fedora --setopt=install_weak_deps=False install \
         python3 rpm squashfs-tools libselinux-utils policycoreutils selinux-policy-targeted && \
-    mkdir /inputs && \
+    dnf clean all
+
+FROM tools
+RUN mkdir /inputs && \
     dnf --repo=fedora download --destdir=/inputs \
         snap-confine-2.77.1-0.fc45.x86_64 snapd-2.77.1-0.fc45.x86_64 snapd-selinux-2.77.1-0.fc45.noarch && \
     dnf clean all
