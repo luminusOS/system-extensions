@@ -39,9 +39,9 @@ class WorkflowTests(unittest.TestCase):
                         runner.cleanup(scratch, "tag")
                         self.assertFalse(scratch.exists())
 
-    def test_workflow_is_dispatch_only_and_isolated(self):
+    def test_workflow_supports_scheduled_and_manual_isolated_builds(self):
         text = (ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text()
-        for item in ("workflow_dispatch:", "permissions: {}", "id-token: write",
+        for item in ("workflow_dispatch:", "schedule:", "permissions: {}", "id-token: write",
                      "github.repository_id", "1474434141", "github.event_name",
                      "if: always()", "persist-credentials: false"):
             self.assertIn(item, text)

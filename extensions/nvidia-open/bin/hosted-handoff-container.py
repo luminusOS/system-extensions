@@ -60,7 +60,7 @@ def main():
             raise ValueError("RPM hash mismatch")
     rpm_helper = load("hosted-handoff-rpm")
     try:
-        rpm_helper.verify(rpm)
+        rpm_helper.verify(rpm, target["kernel"])
     except rpm_helper.RpmCommandError as error:
         raise StageFailure("rpm_verify", error.rc) from None
     except Exception:  # noqa: BLE001

@@ -42,7 +42,8 @@ class VendorExtractTests(unittest.TestCase):
                 (work / "config.json").write_text(json.dumps({
                     "target": "target", "pins": "pins", "producer": "producer",
                 }))
-                target = {"kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest()}
+                target = {"kernel": "7.3.11-300.fc45.x86_64",
+                          "kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest()}
                 inputs_helper = mock.Mock()
                 inputs_helper.validate_target.return_value = target
                 inputs_helper.validate_pins.return_value = {"kernel-open-COPYING": "pin"}
@@ -83,8 +84,32 @@ class VendorExtractTests(unittest.TestCase):
                             container.main()
                     else:
                         container.main()
+                rpm_helper.verify.assert_called_once_with(inputs / "kernel-devel.rpm", target["kernel"])
                 self.assertEqual(len(seen), 1)
                 self.assertFalse(seen[0].exists())
+
+    def test_wrong_signed_package_stops_before_extraction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "kernel-devel.rpm").write_bytes(b"rpm")
+            (root / "config.json").write_text(json.dumps({"target": "target", "pins": "pins"}))
+            inputs = mock.Mock()
+            inputs.validate_target.return_value = {
+                "kernel": "7.3.12-300.fc45.x86_64", "kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest(),
+            }
+            rpm = mock.Mock(RpmCommandError=RuntimeError)
+            rpm.verify.side_effect = ValueError("wrong kernel-devel")
+            modules = {"hosted-handoff-inputs": inputs, "hosted-handoff-rpm": rpm}
+            with (mock.patch.object(container, "WORK", root), mock.patch.object(container, "INPUTS", root),
+                  mock.patch.object(container, "load", side_effect=modules.get),
+                  mock.patch.object(container, "extract_vendor") as extract,
+                  mock.patch.object(container, "execute") as execute,
+                  mock.patch.object(container.os, "umask"), self.assertRaises(container.StageFailure) as failure):
+                container.main()
+            self.assertEqual(failure.exception.stage, "rpm_verify")
+            rpm.verify.assert_called_once_with(root / "kernel-devel.rpm", "7.3.12-300.fc45.x86_64")
+            extract.assert_not_called()
+            execute.assert_not_called()
 
     def test_recipe_build_enables_private_launcher_scratch(self):
         with (mock.patch.object(container, "execute", return_value="/work/vendor/output") as execute,

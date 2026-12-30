@@ -6,7 +6,7 @@ CURRENT = "luminusOS/system-extensions"
 GUARD = (
     "github.repository != 'luminusOS/system-extensions' || github.repository_id != '1474434141' || "
     "github.ref != 'refs/heads/main' || "
-    "github.event_name != 'workflow_dispatch' || !github.ref_protected"
+    "(github.event_name != 'workflow_dispatch' && github.event_name != 'schedule') || !github.ref_protected"
 )
 CHECKOUT = {
     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -18,7 +18,8 @@ NO_OIDC = {
     "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "",
     "PYTHONDONTWRITEBYTECODE": "1",
 }
-PUBLIC = "${{ !inputs.dry_run && inputs.github_artifact }}"
+PUBLIC = "${{ github.event_name == 'schedule' || (!inputs.dry_run && (inputs.independent || inputs.github_artifact)) }}"
+HANDOFF_IF = "${{ !cancelled() && !failure() && !inputs.oidc_diagnostic && needs.discover.outputs.exists != 'true' }}"
 OUTPUT = "${{ runner.temp }}/nvidia-handoff-${{ github.run_id }}-${{ github.run_attempt }}/work/out"
 HANDOFF = [
     CONTEXT,
@@ -31,8 +32,8 @@ HANDOFF = [
     {
         "name": "Download and verify inputs",
         "env": {
-            "TARGET_JSON": "${{ inputs.target_json }}",
-            "KERNEL_DEVEL_URL": "${{ inputs.kernel_devel_url }}",
+            "TARGET_JSON": "${{ needs.discover.outputs.target || inputs.target_json }}",
+            "KERNEL_DEVEL_URL": "${{ needs.discover.outputs.url || inputs.kernel_devel_url }}",
             "NOTICE_PINS_JSON": "${{ inputs.notice_pins_json }}",
             **NO_OIDC,
         },
@@ -46,8 +47,8 @@ HANDOFF = [
     {
         "name": "Publish public metadata",
         "id": "publish",
-        "env": {"DRY_RUN": "${{ inputs.dry_run }}",
-                "DELIVER_ARTIFACT": "${{ inputs.github_artifact }}",
+        "env": {"DRY_RUN": "${{ github.event_name != 'schedule' && inputs.dry_run }}",
+                "DELIVER_ARTIFACT": "${{ github.event_name == 'schedule' || inputs.independent || inputs.github_artifact }}",
                 "PYTHONDONTWRITEBYTECODE": "1"},
         "run": "python3 extensions/nvidia-open/bin/hosted-handoff-run.py publish",
     },
@@ -68,6 +69,7 @@ HANDOFF = [
     },
     {
         "name": "Deliver NVIDIA candidate",
+        "id": "delivery",
         "if": PUBLIC,
         "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         "with": {
@@ -96,16 +98,18 @@ def validate(workflow):
         or workflow["permissions"] != {}
     ):
         raise ValueError("unexpected workflow configuration")
-    if set(workflow["jobs"]) != {"handoff", "oidc-diagnostic"}:
+    if set(workflow["jobs"]) != {"handoff", "oidc-diagnostic", "discover", "release"}:
         raise ValueError("unexpected jobs")
+    if workflow["jobs"]["handoff"].get("needs") != "discover" or "needs" in workflow["jobs"]["oidc-diagnostic"]:
+        raise ValueError("unexpected dependencies")
     for name, expected_if, expected_steps in (
-        ("handoff", "${{ !inputs.oidc_diagnostic }}", HANDOFF),
+        ("handoff", HANDOFF_IF, HANDOFF),
         ("oidc-diagnostic", "${{ inputs.oidc_diagnostic }}", DIAGNOSTIC),
     ):
         job = workflow["jobs"][name]
         if (
             set(job)
-            - {"if", "runs-on", "timeout-minutes", "permissions", "outputs", "steps"}
+            - {"if", "runs-on", "timeout-minutes", "permissions", "outputs", "steps", "needs"}
             or job.get("if") != expected_if
             or job.get("runs-on") != "ubuntu-24.04"
             or job.get("steps") != expected_steps
@@ -120,7 +124,7 @@ def replay(workflow, diagnostic, context, fail_command=None):
         repo != CURRENT
         or context.get("repository_id", "1474434141") != "1474434141"
         or context.get("ref", "refs/heads/main") != "refs/heads/main"
-        or context.get("event", "workflow_dispatch") != "workflow_dispatch"
+        or context.get("event", "workflow_dispatch") not in ("workflow_dispatch", "schedule")
         or not context.get("ref_protected", True)
     )
     steps = DIAGNOSTIC if diagnostic else HANDOFF
@@ -197,8 +201,8 @@ def replay(workflow, diagnostic, context, fail_command=None):
                 continue
             if failed and step.get("if") != "always()":
                 continue
-            if step.get("if") == PUBLIC and (
-                    context.get("dry_run", True) or not context.get("github_artifact", False)):
+            if step.get("if") == PUBLIC and context.get("event") != "schedule" and (
+                    context.get("dry_run", True) or not (context.get("github_artifact") or context.get("independent"))):
                 continue
             if "uses" in step:
                 actions.append(step["uses"])

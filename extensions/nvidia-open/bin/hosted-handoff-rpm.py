@@ -90,7 +90,7 @@ def fingerprint(key, root):
     return primaries[0]
 
 
-def verify(package, key=FEDORA_45_KEY):
+def verify(package, kernel, key=FEDORA_45_KEY):
     with tempfile.TemporaryDirectory(prefix="rpm-verify-") as tmp:
         root = Path(tmp)
         if fingerprint(key, root) != FEDORA_45_FINGERPRINT:
@@ -109,3 +109,11 @@ def verify(package, key=FEDORA_45_KEY):
         present = [ALGORITHM.match(tag) for tag in tags if tag != "(none)"]
         if any(value is None for value in present) or present[0].group(1) != algorithm:
             raise ValueError("invalid RPM signature tags")
+        identity = run([*command, "-qp", "--qf",
+                        "%{NAME}\\n%{EPOCH}\\n%{VERSION}\\n%{RELEASE}\\n%{ARCH}\\n",
+                        str(package)], root).splitlines()
+        version, _, rest = kernel.partition("-")
+        release, _, arch = rest.rpartition(".")
+        if (len(identity) != 5 or identity[0] != "kernel-devel" or identity[1] not in ("", "(none)", "0")
+                or not version or not release or arch != "x86_64" or identity[2:] != [version, release, arch]):
+            raise ValueError("signed kernel-devel identity does not match the target kernel")
