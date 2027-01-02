@@ -31,11 +31,13 @@ class NvidiaCandidateTests(unittest.TestCase):
             "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": "c" * 40,
         })
         target = {
-            "version": "45.20261229.1", "manifest": "sha256:" + "a" * 64,
-            "architecture": "x86_64", "kernel": "7.3.11-300.fc45.x86_64",
+            "version": "46.20270101.1", "manifest": "sha256:" + "a" * 64,
+            "architecture": "x86_64", "kernel": "7.4.0-59.fc46.x86_64",
             "kernel_devel_sha256": "b" * 64,
         }
-        shape = contract.validate_untrusted_target(canonical(target))
+        raw_target = canonical(target)
+        self.assertEqual(inputs.validate_target(raw_target.decode("ascii")), target)
+        shape = contract.validate_untrusted_target(raw_target)
         with tempfile.TemporaryDirectory() as tmp:
             candidate = Path(tmp) / "candidate"
             candidate.mkdir(mode=0o700)
