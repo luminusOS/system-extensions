@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: luminusOS/images
-          ref: 8978430d63cb7f6b7ebbc8e89f167fc4d92846e6
+          ref: 2484b2bb5c953365ef7111b372449fb8853fecae
           path: consumer
           sparse-checkout: .github/scripts/workflow
           persist-credentials: false
