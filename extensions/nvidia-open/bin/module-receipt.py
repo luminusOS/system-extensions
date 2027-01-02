@@ -14,7 +14,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-DRIVER_VERSION = "620.70.06"
+DRIVER_VERSION = "620.85.02"
 MODULE_SIG_TRAILER = b"~Module signature appended~\n"
 
 spec = importlib.util.spec_from_file_location(

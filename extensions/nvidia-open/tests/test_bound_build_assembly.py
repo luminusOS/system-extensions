@@ -247,9 +247,9 @@ class BoundBuildAssemblyTests(unittest.TestCase):
                 'mkdir -p "usr/src/kernels/$TEST_KERNEL"\n'
                 'touch "usr/src/kernels/$TEST_KERNEL/Module.symvers"\n'
             ),
-            "tar": "#!/bin/sh\nmkdir -p open-gpu-kernel-modules-620.70.06; touch open-gpu-kernel-modules-620.70.06/Makefile\n",
+            "tar": "#!/bin/sh\nmkdir -p open-gpu-kernel-modules-620.85.02; touch open-gpu-kernel-modules-620.85.02/Makefile\n",
             "make": '#!/bin/sh\nmkdir -p "$2/kernel-open"; for m in nvidia nvidia-modeset nvidia-drm nvidia-uvm; do printf "%s" "$m" > "$2/kernel-open/$m.ko"; done\n',
-            "modinfo": f'#!/bin/sh\ncase "$2" in vermagic) echo "$TEST_KERNEL SMP";; version) echo 620.70.06;; signer) {signer_cmd};; esac\n',
+            "modinfo": f'#!/bin/sh\ncase "$2" in vermagic) echo "$TEST_KERNEL SMP";; version) echo 620.85.02;; signer) {signer_cmd};; esac\n',
         }
         for name, script in stubs.items():
             path = tools / name
@@ -265,7 +265,7 @@ class BoundBuildAssemblyTests(unittest.TestCase):
             source.write_bytes(b"fake source")
             rpm = root / "kernel-devel.rpm"
             rpm.write_bytes(b"fake rpm")
-            target = TARGET | {"version": "45.abcdef012345",
+            target = TARGET | {"version": "46.abcdef012345",
                                "kernel_devel_sha256": hashlib.sha256(rpm.read_bytes()).hexdigest()}
             scratch = root / "scratch"
             scratch.mkdir(mode=0o700)
@@ -290,8 +290,8 @@ class BoundBuildAssemblyTests(unittest.TestCase):
                     hashlib.sha256((modules / name).read_bytes()).hexdigest(),
                 )
             archives = {}
-            for name in ("nvidia-runtime-620.70.06.tar.gz",
-                         "nvidia-firmware-ga10x-620.70.06.tar.gz", "source-and-notices.tar.gz"):
+            for name in ("nvidia-runtime-620.85.02.tar.gz",
+                         "nvidia-firmware-ga10x-620.85.02.tar.gz", "source-and-notices.tar.gz"):
                 archives[name] = root / name
                 archives[name].write_bytes(b"fixture")
             output = root / "output"
@@ -327,7 +327,7 @@ class BoundBuildAssemblyTests(unittest.TestCase):
             source.write_bytes(b"fake source")
             rpm = root / "kernel-devel.rpm"
             rpm.write_bytes(b"fake rpm")
-            target = TARGET | {"version": "45.abcdef012345",
+            target = TARGET | {"version": "46.abcdef012345",
                                "kernel_devel_sha256": hashlib.sha256(rpm.read_bytes()).hexdigest()}
             scratch = root / "scratch"
             scratch.mkdir(mode=0o700)

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from candidate_archive_fixture import BIN, assemble, check_candidate, load, packer
 from test_assemble_local_candidate import make_modinfo_stub
 
-KERNEL = "7.3.6-300.fc45.x86_64"
+KERNEL = "7.4.0-59.fc46.x86_64"
 PRODUCER = {
     "repository": "fixture/nvidia",
     "commit": "a" * 40,
@@ -41,6 +41,19 @@ class Response(io.BytesIO):
 
 
 class FetchTests(unittest.TestCase):
+    def test_fedora_46_recipe_inputs(self):
+        files = fetch.plan()
+        self.assertEqual(files["run"]["name"], "NVIDIA-Linux-x86_64-620.85.02.run")
+        self.assertEqual(files["run"]["sha256"], "7e4d8a1e690ca3d4b9bd5650d19450b864ef970eb4d0a8b3a74dfcb84395e534")
+        self.assertEqual(files["source"]["sha256"], "afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58")
+        self.assertEqual(files["kernel-devel"]["sha256"], "99e49991f439280aaf1e023f97d9335000480e18b4cb57a12a643cee3ff9e133")
+        self.assertEqual(fetch.KERNEL, "7.4.0-59.fc46.x86_64")
+        self.assertNotIn("7.3.6-300.fc45.x86_64", fetch.kernel_pins())
+        inputs = load("hosted-handoff-inputs.py")
+        inputs.validate_kernel_url(files["kernel-devel"]["url"], fetch.KERNEL)
+        self.assertEqual(inputs.validate_pins("")["NVIDIA-acknowledgements.html"],
+                         "f09d27be287d8cd9185dbc928a0ee710f5ad933f461d6d5b1fc8cfc0d9099000")
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

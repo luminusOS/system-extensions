@@ -42,7 +42,7 @@ class VendorExtractTests(unittest.TestCase):
                 (work / "config.json").write_text(json.dumps({
                     "target": "target", "pins": "pins", "producer": "producer",
                 }))
-                target = {"kernel": "7.3.11-300.fc45.x86_64",
+                target = {"kernel": "7.4.0-59.fc46.x86_64",
                           "kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest()}
                 inputs_helper = mock.Mock()
                 inputs_helper.validate_target.return_value = target
@@ -62,6 +62,7 @@ class VendorExtractTests(unittest.TestCase):
 
                 def execute(command, *, env, stage, nested, work=work, seen=seen, failure=failure):
                     self.assertEqual(stage, "candidate_run")
+                    self.assertEqual(env["NVIDIA_ISOLATED_BUILD"], "1")
                     self.assertTrue(nested)
                     candidate_tmp = Path(env["TMPDIR"])
                     self.assertEqual(candidate_tmp.parent, work)
@@ -95,7 +96,7 @@ class VendorExtractTests(unittest.TestCase):
             (root / "config.json").write_text(json.dumps({"target": "target", "pins": "pins"}))
             inputs = mock.Mock()
             inputs.validate_target.return_value = {
-                "kernel": "7.3.12-300.fc45.x86_64", "kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest(),
+                "kernel": "7.4.0-60.fc46.x86_64", "kernel_devel_sha256": hashlib.sha256(b"rpm").hexdigest(),
             }
             rpm = mock.Mock(RpmCommandError=RuntimeError)
             rpm.verify.side_effect = ValueError("wrong kernel-devel")
@@ -107,7 +108,7 @@ class VendorExtractTests(unittest.TestCase):
                   mock.patch.object(container.os, "umask"), self.assertRaises(container.StageFailure) as failure):
                 container.main()
             self.assertEqual(failure.exception.stage, "rpm_verify")
-            rpm.verify.assert_called_once_with(root / "kernel-devel.rpm", "7.3.12-300.fc45.x86_64")
+            rpm.verify.assert_called_once_with(root / "kernel-devel.rpm", "7.4.0-60.fc46.x86_64")
             extract.assert_not_called()
             execute.assert_not_called()
 

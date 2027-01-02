@@ -34,7 +34,7 @@ class HandoffTest(unittest.TestCase):
             path.write_bytes(name.encode())
             self.inputs[name] = path
         self.target = json.dumps({
-            "version": "45.0123456789ab",
+            "version": "46.0123456789ab",
             "manifest": "sha256:" + "a" * 64,
             "architecture": "x86_64",
             "kernel": "test.x86_64",
@@ -455,7 +455,7 @@ time.sleep(60)
             "NVIDIA-acknowledgements.html": self.inputs["ack"],
             "NVIDIA-supported-gpus-LICENSE": self.inputs["gpu"],
             "kernel-open-COPYING": self.inputs["copying"],
-            "open-gpu-kernel-modules-620.70.06.tar.gz": self.inputs["source"],
+            "open-gpu-kernel-modules-620.85.02.tar.gz": self.inputs["source"],
         }
         pins = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in notices.items()}
         requests = []
@@ -514,7 +514,7 @@ print(out)
 case "$2" in
   signer) echo '' ;;
   vermagic) echo 'test.x86_64 SMP' ;;
-  version) echo '620.70.06' ;;
+  version) echo '620.85.02' ;;
 esac
 """)
         modinfo.chmod(0o755)
@@ -526,7 +526,7 @@ spec = importlib.util.spec_from_file_location('real_notices', {str(bin_dir / 'so
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 m.repo_pins = lambda: {{"NVIDIA-LICENSE": {pins['NVIDIA-LICENSE']!r},
-    m.SOURCE_ARCHIVE: {pins['open-gpu-kernel-modules-620.70.06.tar.gz']!r}}}
+    m.SOURCE_ARCHIVE: {pins['open-gpu-kernel-modules-620.85.02.tar.gz']!r}}}
 m.main(standalone=True)
 """)
         relay = self.root / "relay.py"

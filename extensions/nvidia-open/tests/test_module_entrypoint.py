@@ -9,8 +9,7 @@ import unittest
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
-OLD = "7.3.4-300.fc45.x86_64"
-NEW = "7.3.6-300.fc45.x86_64"
+NEW = "7.4.0-59.fc46.x86_64"
 
 
 class ModuleEntrypointTests(unittest.TestCase):
@@ -23,10 +22,7 @@ class ModuleEntrypointTests(unittest.TestCase):
             script.write_bytes((BIN / "build-modules.sh").read_bytes())
             helper = (BIN / "kernel-pin.py").read_text()
             helper = helper.replace(
-                "15fee909a66e996421444d42fff9a1a1555fc6689abdb45f01fe72d65dc8f59e",
-                hashlib.sha256(b"old rpm").hexdigest(),
-            ).replace(
-                "7b78618384afb3bd544258f01fd221df92bfc0c446b3b61ee34857d14769910c",
+                "99e49991f439280aaf1e023f97d9335000480e18b4cb57a12a643cee3ff9e133",
                 hashlib.sha256(b"new rpm").hexdigest(),
             )
             (scripts / "kernel-pin.py").write_text(helper)
@@ -79,10 +75,10 @@ class ModuleEntrypointTests(unittest.TestCase):
 
     def test_workstation_identity_selects_supplied_rpm_before_extraction(self):
         identity = {
-            "version": "45.abcdef012345",
+            "version": "46.abcdef012345",
             "manifest": "sha256:" + "a" * 64,
             "architecture": "x86_64",
-            "kernel": "7.4.0-300.fc45.x86_64",
+            "kernel": "7.4.0-60.fc46.x86_64",
             "kernel_devel_sha256": hashlib.sha256(b"workstation rpm").hexdigest(),
         }
         result, extracted, _ = self.run_preflight(None, b"workstation rpm", identity)
@@ -96,20 +92,20 @@ class ModuleEntrypointTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(extracted)
 
-    def test_explicit_736_reaches_fake_extractor_only_after_pin_check(self):
+    def test_explicit_kernel_reaches_fake_extractor_only_after_pin_check(self):
         result, extracted, selected = self.run_preflight(NEW, b"new rpm")
         self.assertEqual(result.returncode, 17, result.stderr)
         self.assertTrue(extracted)
         self.assertEqual(selected, NEW)
 
-    def test_default_734_refuses_736_rpm_before_extraction(self):
-        result, extracted, selected = self.run_preflight(None, b"new rpm")
+    def test_default_refuses_legacy_rpm_before_extraction(self):
+        result, extracted, selected = self.run_preflight(None, b"old rpm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("kernel-devel SHA-256 mismatch", result.stderr)
         self.assertFalse(extracted)
-        self.assertEqual(selected, OLD)
+        self.assertEqual(selected, NEW)
 
-    def test_explicit_736_refuses_734_rpm_before_extraction(self):
+    def test_explicit_kernel_refuses_legacy_rpm_before_extraction(self):
         result, extracted, selected = self.run_preflight(NEW, b"old rpm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("kernel-devel SHA-256 mismatch", result.stderr)

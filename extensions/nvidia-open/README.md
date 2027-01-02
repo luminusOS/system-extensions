@@ -1,17 +1,17 @@
 # NVIDIA open: build the vendor payload
 
-This recipe packages the x86-64 NVIDIA 620.70.06 vendor runtime and GA10x
+This recipe packages the x86-64 NVIDIA 620.85.02 vendor runtime and GA10x
 firmware for the Workstation pilot. It copies the vendor binaries without
 modifying them. It does not install a driver or affect Nouveau.
 
 On Linux, use Bash, Python 3, GNU coreutils, GNU tar, gzip and `just`. Download
 the `.run` from the URL in
-[`nvidia-620.70.06.json`](manifests/nvidia-620.70.06.json) outside the
+[`nvidia-620.85.02.json`](manifests/nvidia-620.85.02.json) outside the
 repository. From the repository root, pass the archive and an existing
 scratch directory that you own, with mode `0700` and about 4 GiB free:
 
 ```sh
-just build-nvidia /path/to/NVIDIA-Linux-x86_64-620.70.06.run /path/to/scratch
+just build-nvidia /path/to/NVIDIA-Linux-x86_64-620.85.02.run /path/to/scratch
 ```
 
 The command verifies the source pin before extraction and checks the staged
@@ -27,7 +27,17 @@ module, notice and release requirements.
 
 ## Build unsigned open modules
 
-The local module recipe targets the lab kernel `7.3.4-300.fc45.x86_64`.
+The local module recipe targets the lab kernel `7.4.0-59.fc46.x86_64`.
+Hosted builds require the exact Fedora 46 Koji path and verify the package
+against `D924B10D3E810DABDD8B56B596E7E91491211FCE` in an isolated RPM database.
+The build user, hostname and timestamp in the module come from the recipe.
+Each offline container reserves `/work/module-build` exclusively so the
+kernel's embedded header paths stay identical across runs. Standalone
+builds keep using private random directories.
+
+The runtime manifest records the Fedora 46 toolchain's library providers.
+Verify availability on the booted Workstation before promoting a release.
+The GA10x firmware package only covers the lab hardware family.
 Use an unprivileged x86-64 Fedora build environment with the kernel's
 compatible GCC C and C++ compilers, binutils, Make, RPM tools, `cpio`, `tar`, `kmod`, and
 the kernel build prerequisites. Use the pinned [upstream source archive]
@@ -43,5 +53,5 @@ The result is a private directory with the four unsigned pilot modules and
 of a module signer. Do not install or publish this directory. This local
 build is not a provenance attestation or a replacement for release signing.
 
-[upstream source archive]: https://codeload.github.com/NVIDIA/open-gpu-kernel-modules/tar.gz/refs/tags/620.70.06
-[Fedora kernel-devel RPM]: https://kojipkgs.fedoraproject.org/packages/kernel/7.3.4/300.fc45/data/signed/f577861e/x86_64/kernel-devel-7.3.4-300.fc45.x86_64.rpm
+[upstream source archive]: https://codeload.github.com/NVIDIA/open-gpu-kernel-modules/tar.gz/refs/tags/620.85.02
+[Fedora kernel-devel RPM]: https://kojipkgs.fedoraproject.org/packages/kernel/7.4.0/59.fc46/data/signed/91211fce/x86_64/kernel-devel-7.4.0-59.fc46.x86_64.rpm

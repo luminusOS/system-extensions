@@ -22,8 +22,8 @@ FILES = (
     "nvidia-drm.ko",
     "nvidia-modeset.ko",
     "nvidia-uvm.ko",
-    "nvidia-runtime-620.70.06.tar.gz",
-    "nvidia-firmware-ga10x-620.70.06.tar.gz",
+    "nvidia-runtime-620.85.02.tar.gz",
+    "nvidia-firmware-ga10x-620.85.02.tar.gz",
     "source-and-notices.tar.gz",
 )
 ENTRIES = ("candidate.json",) + FILES

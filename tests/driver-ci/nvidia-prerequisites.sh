@@ -55,10 +55,10 @@ mkdir -- "$scratch/work"
 guest=$(<"${BASH_SOURCE[0]%/*}/nvidia-prerequisites-guest.sh")
 
 docker build --platform linux/amd64 --tag "$tag" - >/dev/null <<'DOCKERFILE'
-FROM registry.fedoraproject.org/fedora@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed
+FROM registry.fedoraproject.org/fedora@sha256:f255f3d90d94214d76e4c5c642d26e57d6d9766ce84b6a74667dc0742e08c489
 RUN dnf -y --setopt=install_weak_deps=False install gcc gcc-c++ make binutils rpm cpio kmod \
     tar gzip bc flex bison perl-interpreter elfutils-libelf-devel openssl-devel \
-    diffutils findutils python3 dwarves && dnf clean all
+    diffutils findutils python3 dwarves gnupg2 && dnf clean all
 DOCKERFILE
 image_ready=1
 

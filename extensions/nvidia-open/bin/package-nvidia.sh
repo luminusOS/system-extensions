@@ -26,7 +26,7 @@ if [[ ${NVIDIA_RECIPE_PHASE_STATUS:-} == 1 ]]; then
 fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MANIFEST="${HERE}/../manifests/nvidia-620.70.06.json"
+MANIFEST="${HERE}/../manifests/nvidia-620.85.02.json"
 WORK="/tmp/opencode/nvidia-packaging"
 OUT=""
 RUN_CACHE="${NVIDIA_RUN_CACHE:-}"

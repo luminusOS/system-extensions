@@ -1,12 +1,12 @@
-"""Fedora 45 RPM signature verification in an isolated RPM database."""
+"""Fedora 46 RPM signature verification in an isolated RPM database."""
 
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-FEDORA_45_FINGERPRINT = "4F50A6114CD5C6976A7F1179655A4B02F577861E"
-FEDORA_45_KEY = "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary"
+FEDORA_46_FINGERPRINT = "D924B10D3E810DABDD8B56B596E7E91491211FCE"
+FEDORA_46_KEY = "/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-46-primary"
 HEADER_OK = re.compile(
     r"Header (?:(?:OpenPGP (?:V[46] )?)|(?:V[46] ))"
     r"(?P<algorithm>RSA/SHA(?:256|384|512)) [Ss]ignature, "
@@ -38,8 +38,8 @@ def parse_verification(output, package):
         if signature:
             keyid = signature.group("keyid")
             fingerprint_value = signature.group("fingerprint")
-            if ((keyid and keyid.upper() not in (FEDORA_45_FINGERPRINT[-8:], FEDORA_45_FINGERPRINT[-16:]))
-                    or (fingerprint_value and fingerprint_value.upper() != FEDORA_45_FINGERPRINT)):
+            if ((keyid and keyid.upper() not in (FEDORA_46_FINGERPRINT[-8:], FEDORA_46_FINGERPRINT[-16:]))
+                    or (fingerprint_value and fingerprint_value.upper() != FEDORA_46_FINGERPRINT)):
                 raise ValueError("unexpected RPM signing key")
             signatures.append(signature.group("algorithm"))
         elif digest:
@@ -90,10 +90,12 @@ def fingerprint(key, root):
     return primaries[0]
 
 
-def verify(package, kernel, key=FEDORA_45_KEY):
+def verify(package, kernel, key=FEDORA_46_KEY):
+    if not kernel.endswith(".fc46.x86_64"):
+        raise ValueError("expected a Fedora 46 x86_64 kernel-devel RPM")
     with tempfile.TemporaryDirectory(prefix="rpm-verify-") as tmp:
         root = Path(tmp)
-        if fingerprint(key, root) != FEDORA_45_FINGERPRINT:
+        if fingerprint(key, root) != FEDORA_46_FINGERPRINT:
             raise ValueError("Fedora key fingerprint mismatch")
         db = root / "rpmdb"
         db.mkdir(mode=0o700)
@@ -117,3 +119,9 @@ def verify(package, kernel, key=FEDORA_45_KEY):
         if (len(identity) != 5 or identity[0] != "kernel-devel" or identity[1] not in ("", "(none)", "0")
                 or not version or not release or arch != "x86_64" or identity[2:] != [version, release, arch]):
             raise ValueError("signed kernel-devel identity does not match the target kernel")
+
+
+if __name__ == "__main__":
+    import sys
+
+    verify(Path(sys.argv[1]), sys.argv[2])
