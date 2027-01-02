@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 HERE = Path(__file__).resolve().parent
 RELAY = "https://luminusos-hardware-relay-staging.leandromqrs.workers.dev"
 AUDIENCE = "luminusos-hardware-relay-staging"
-FEDORA = "registry.fedoraproject.org/fedora@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed"
+FEDORA = "registry.fedoraproject.org/fedora@sha256:f255f3d90d94214d76e4c5c642d26e57d6d9766ce84b6a74667dc0742e08c489"
 DOCKERFILE = f"""FROM {FEDORA}
 RUN dnf -y --setopt=install_weak_deps=False install gcc gcc-c++ make binutils rpm cpio kmod tar gzip bc flex bison perl-interpreter elfutils-libelf-devel openssl-devel diffutils findutils python3 dwarves gnupg2 && dnf clean all
 """
@@ -114,7 +114,7 @@ def prepare(scratch):
     helper = load("hosted-handoff-inputs")
     fetch = load("ci-fetch")
     target = helper.validate_target(os.environ["TARGET_JSON"])
-    url = helper.validate_kernel_url(os.environ["KERNEL_DEVEL_URL"])
+    url = helper.validate_kernel_url(os.environ["KERNEL_DEVEL_URL"], target["kernel"])
     pins = helper.validate_pins(os.environ["NOTICE_PINS_JSON"])
     producer = helper.producer(os.environ)
     canonical = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":"))

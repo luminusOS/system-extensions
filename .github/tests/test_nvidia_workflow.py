@@ -9,7 +9,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/nvidia-open-candidate.yml"
 BIN = ROOT / "extensions/nvidia-open/bin"
-VENDOR_MANIFEST = BIN.parent / "manifests/nvidia-620.70.06.json"
+VENDOR_MANIFEST = BIN.parent / "manifests/nvidia-620.85.02.json"
 
 
 class HostedWorkflowTests(unittest.TestCase):
@@ -81,4 +81,4 @@ class HostedWorkflowTests(unittest.TestCase):
 
     def test_vendor_packaging_manifest_bytes_unchanged(self):
         self.assertEqual(hashlib.sha256(VENDOR_MANIFEST.read_bytes()).hexdigest(),
-                         "5d39e374604cd70bacbdb80fd84444243803d87df47228e3747d34a3a001a31b")
+                         "35d16a4132f631e69315f7adf639203ccffa214f8ca4fc000058d1c7da9cb04c")

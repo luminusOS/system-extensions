@@ -23,7 +23,7 @@ NOTICES = (
     "NVIDIA-supported-gpus-LICENSE",
     "kernel-open-COPYING",
 )
-SOURCE_ARCHIVE = "open-gpu-kernel-modules-620.70.06.tar.gz"
+SOURCE_ARCHIVE = "open-gpu-kernel-modules-620.85.02.tar.gz"
 PAYLOAD_FILES = NOTICES + (SOURCE_ARCHIVE,)
 ENTRIES = PAYLOAD_FILES + ("SHA256SUMS",)
 
@@ -73,12 +73,12 @@ def make_fixture_cli_copy(root: Path, pins: dict[str, str]) -> Path:
     manifests_dir.mkdir(parents=True)
     script = bin_dir / "source-and-notices.py"
     source_text = ENTRY.read_text(encoding="utf-8").replace(
-        "bc9fa156dcdc5e0ed19c3c9ea70cfe2b8c9a0fdc415426af1ba5c3a1f9a7238d",
+        "afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58",
         pins[SOURCE_ARCHIVE],
     )
     script.write_text(source_text, encoding="utf-8")
     script.chmod(0o755)
-    (manifests_dir / "nvidia-620.70.06.json").write_text(
+    (manifests_dir / "nvidia-620.85.02.json").write_text(
         json.dumps({"vendor_archive": {"license_sha256": pins["NVIDIA-LICENSE"]}}),
         encoding="utf-8",
     )
@@ -121,7 +121,7 @@ def canonical_tarinfo(name: str, size: int) -> tarfile.TarInfo:
 class SourceAndNoticesTests(unittest.TestCase):
     def test_documented_cli_enforces_repo_pins_by_default_fail_closed(self):
         companion = load_companion()
-        manifest = json.loads((BIN.parent / "manifests/nvidia-620.70.06.json").read_text())
+        manifest = json.loads((BIN.parent / "manifests/nvidia-620.85.02.json").read_text())
         ci_fetch = load("ci-fetch.py")
         repo_pins = companion.repo_pins()
         self.assertEqual(repo_pins["NVIDIA-LICENSE"], manifest["vendor_archive"]["license_sha256"])
@@ -570,10 +570,10 @@ class SourceAndNoticesTests(unittest.TestCase):
                 "attempt": 1,
             }
             target = {
-                "version": "45.abcdef012345",
+                "version": "46.abcdef012345",
                 "manifest": "sha256:" + "b" * 64,
                 "architecture": "x86_64",
-                "kernel": "7.3.6-300.fc45.x86_64",
+                "kernel": "7.4.0-59.fc46.x86_64",
                 "kernel_devel_sha256": "c" * 64,
             }
             tools = make_modinfo_stub(root / "tools", target["kernel"])

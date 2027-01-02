@@ -78,10 +78,10 @@ check 'Input verification' python3 "$here/ci-fetch.py" "$scratch/inputs"
 kernel=$(quiet_setup python3 "$here/ci-fetch.py" --kernel)
 
 check 'Fedora toolchain setup' docker build --platform linux/amd64 --tag "$tag" - <<'DOCKERFILE'
-FROM registry.fedoraproject.org/fedora@sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed
+FROM registry.fedoraproject.org/fedora@sha256:f255f3d90d94214d76e4c5c642d26e57d6d9766ce84b6a74667dc0742e08c489
 RUN dnf -y --setopt=install_weak_deps=False install gcc gcc-c++ make binutils rpm cpio kmod \
     tar gzip bc flex bison perl-interpreter elfutils-libelf-devel openssl-devel \
-    diffutils findutils python3 dwarves && dnf clean all
+    diffutils findutils python3 dwarves gnupg2 && dnf clean all
 DOCKERFILE
 image_ready=1
 
@@ -100,7 +100,7 @@ run_offline() {
         if [[ $2 == true ]]; then
             cd /work
             status=0
-            timeout "${EXTRACT_TIMEOUT:-420}" sh /inputs/NVIDIA-Linux-x86_64-620.70.06.run --check ||
+            timeout "${EXTRACT_TIMEOUT:-420}" sh /inputs/NVIDIA-Linux-x86_64-620.85.02.run --check ||
                 status=$?
             case $status in
                 0) exit 0 ;;
@@ -123,8 +123,9 @@ run_offline() {
         phase=41
         mkdir /work/modules /work/vendor
         if [[ $3 != without-module ]]; then
-            modules=$(bash /recipe/bin/build-modules.sh \
-                /inputs/open-gpu-kernel-modules-620.70.06.tar.gz \
+            python3 /recipe/bin/hosted-handoff-rpm.py "/inputs/kernel-devel-$1.rpm" "$1"
+            modules=$(NVIDIA_ISOLATED_BUILD=1 bash /recipe/bin/build-modules.sh \
+                /inputs/open-gpu-kernel-modules-620.85.02.tar.gz \
                 "/inputs/kernel-devel-$1.rpm" /work/modules "$1")
             phase=42
             (cd -- "$modules" && sha256sum --check --strict SHA256SUMS)
@@ -133,7 +134,7 @@ run_offline() {
         phase=43
         if NVIDIA_RECIPE_PHASE_STATUS=1 NVIDIA_RECIPE_LAUNCHER_TMP_IN_WORK=1 \
             bash /recipe/bin/build-candidate.sh \
-            /inputs/NVIDIA-Linux-x86_64-620.70.06.run /work/vendor; then
+            /inputs/NVIDIA-Linux-x86_64-620.85.02.run /work/vendor; then
             if [[ $3 != normal ]]; then phase=60; exit 60; fi
             exit 0
         else

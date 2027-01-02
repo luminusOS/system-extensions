@@ -84,7 +84,7 @@ The trusted integrator must authenticate the frozen target's origin and verify
 that its digest, kernel and RPM hash correspond to the same Workstation image.
 The object uses the same `version`, `manifest`, `architecture`, `kernel`,
 and `kernel_devel_sha256` fields as the candidate assembler. The version
-accepts the historical numeric date format or `45.` followed by
+accepts a Fedora 46 date version or `46.` followed by
 exactly 12 lowercase hexadecimal digits. The manifest
 must be a SHA-256 OCI platform digest, and the architecture and kernel
 release must both identify x86_64. The RPM bytes are verified against the
@@ -106,9 +106,9 @@ verifies a deterministic `source-and-notices.tar.gz` (canonical USTAR with
 zeroed timestamps/UIDs/GIDs inside a timestamp-free gzip stream) containing
 the four required notices (`NVIDIA-LICENSE`, `NVIDIA-acknowledgements.html`,
 `NVIDIA-supported-gpus-LICENSE`, `kernel-open-COPYING`),
-`open-gpu-kernel-modules-620.70.06.tar.gz`, and a verifiable `SHA256SUMS`.
+`open-gpu-kernel-modules-620.85.02.tar.gz`, and a verifiable `SHA256SUMS`.
 Both `build` and `verify` enforce the repository's known SHA-256 pins for
-`NVIDIA-LICENSE` and `open-gpu-kernel-modules-620.70.06.tar.gz` by default
+`NVIDIA-LICENSE` and `open-gpu-kernel-modules-620.85.02.tar.gz` by default
 (fail-closed), rejecting any divergent `--pins-json` or archive even when
 `SHA256SUMS` is self-consistent:
 
@@ -136,7 +136,20 @@ verification.
 ## Hosted NVIDIA candidates
 
 [NVIDIA open candidate handoff](../.github/workflows/nvidia-open-handoff.yml)
-checks `testing-45` daily on protected `main`. For a rehearsal, run the same
+checks `testing-46` daily on protected `main`. Before the first cutover,
+use `independent=true` with `candidate_ref` set to the signed
+`ghcr.io/luminusos/luminusos-candidates@sha256:…` index. The producer
+verifies the index with `candidate.pub`, resolves its only linux/amd64
+child and derives all inputs itself. Grant the `luminusOS/system-extensions`
+repository **Read** under **Manage Actions access** on the private
+`luminusos-candidates` package. Keep the package private. The access grant
+applies to the repository; review the organization's fork workflow policy
+before granting it. Only `discover` requests `packages: read` in this
+workflow. When an immutable candidate is supplied, Skopeo and Cosign share
+a temporary Docker configuration authenticated with the job token. The
+configuration is removed on exit, including a failed signature check.
+The scheduled public lookup does not log in.
+For a rehearsal, run the same
 workflow with `independent=true`, leave the target and notice fields empty,
 and keep `dry_run=true`. Clear `dry_run` to publish a missing prerelease.
 The schedule publishes automatically. No `images` run or GitHub App is needed.
@@ -189,7 +202,7 @@ own private handoff and manifest approval.
 `nvidia-open-candidate.yml` defines a build-and-verify job, not an admission
 producer. It has no repository variable configuration. It runs only on a
 manual dispatch of canonical `main`, with the fixed recipe pin
-`7.3.6-300.fc45.x86_64`. That pin is not evidence of support for an `images`
+`7.4.0-59.fc46.x86_64`. That pin is not evidence of support for an `images`
 target. The workflow does not construct a target identity or emit an admission
 archive. Admission, signing, and promotion stay in `images`.
 

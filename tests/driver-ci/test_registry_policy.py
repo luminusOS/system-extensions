@@ -9,9 +9,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE = (
+SNAPD_IMAGE = (
     "registry.fedoraproject.org/fedora@sha256:"
     "9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed"
+)
+IMAGE = (
+    "registry.fedoraproject.org/fedora@sha256:"
+    "f255f3d90d94214d76e4c5c642d26e57d6d9766ce84b6a74667dc0742e08c489"
 )
 IMAGE_FILES = (
     "extensions/snapd/Containerfile",
@@ -21,6 +25,14 @@ IMAGE_FILES = (
     "tests/driver-ci/verify-decoder.sh",
     "tests/driver-ci/verify_sandbox.py",
 )
+
+
+def approved_image(path):
+    return SNAPD_IMAGE if path == "extensions/snapd/Containerfile" else IMAGE
+
+
+def fixture_sources():
+    return {path: f'IMAGE="{approved_image(path)}"' for path in IMAGE_FILES}
 
 
 def operational_sources(root: Path = ROOT):
@@ -56,7 +68,6 @@ def validate_registry_policy(sources):
         re.IGNORECASE | re.MULTILINE,
     )
     pinned = re.compile(r"registry\.fedoraproject\.org/fedora@sha256:([0-9a-f]{64})")
-    digests = set()
     references = set()
     for path, source in sources.items():
         normalized = re.sub(r'"\s*\n\s*"', "", source)
@@ -67,9 +78,8 @@ def validate_registry_policy(sources):
             valid = pinned.fullmatch(image)
             assert valid, f"{path}: invalid Fedora image {image}"
             references.add(path)
-            digests.add(valid.group(1))
+            assert image == approved_image(path), f"{path}: unexpected Fedora image digest"
     assert set(IMAGE_FILES) <= references, "missing expected Fedora image reference"
-    assert len(digests) == 1, "Fedora image digests differ"
 
 
 class RegistryPolicyTests(unittest.TestCase):
@@ -77,7 +87,7 @@ class RegistryPolicyTests(unittest.TestCase):
         validate_registry_policy(operational_sources())
 
     def test_rejects_registry_and_digest_mutations(self):
-        original = {path: f'IMAGE="{IMAGE}"' for path in IMAGE_FILES}
+        original = fixture_sources()
         validate_registry_policy(original)
         mutations = {
             "quay": IMAGE.replace("registry.fedoraproject.org", "quay.io"),
@@ -94,30 +104,33 @@ class RegistryPolicyTests(unittest.TestCase):
         }
         for name, value in mutations.items():
             with self.subTest(mutation=name):
-                sources = original | {IMAGE_FILES[0]: f"FROM {value}\n"}
+                sources = original | {IMAGE_FILES[1]: f"FROM {value}\n"}
                 with self.assertRaises(AssertionError):
                     validate_registry_policy(sources)
+        for path, wrong in ((IMAGE_FILES[0], IMAGE), (IMAGE_FILES[1], SNAPD_IMAGE)):
+            with self.assertRaises(AssertionError):
+                validate_registry_policy(original | {path: f"FROM {wrong}\n"})
 
     def test_rejects_missing_reference(self):
-        sources = {path: f'IMAGE="{IMAGE}"' for path in IMAGE_FILES}
+        sources = fixture_sources()
         sources[IMAGE_FILES[0]] = "echo no-image"
         with self.assertRaises(AssertionError):
             validate_registry_policy(sources)
 
     def test_rejects_quay_in_new_operational_file(self):
-        sources = {path: f'IMAGE="{IMAGE}"' for path in IMAGE_FILES}
+        sources = fixture_sources()
         sources["scripts/new.sh"] = "podman pull quay.io/example/image:latest"
         with self.assertRaises(AssertionError):
             validate_registry_policy(sources)
 
     def test_rejects_unqualified_from_with_platform(self):
-        sources = {path: f'IMAGE="{IMAGE}"' for path in IMAGE_FILES}
+        sources = fixture_sources()
         sources["Dockerfile"] = "FROM --platform=linux/amd64 fedora\n"
         with self.assertRaises(AssertionError):
             validate_registry_policy(sources)
 
     def test_accepts_benign_fedora_text(self):
-        sources = {path: f'IMAGE="{IMAGE}"' for path in IMAGE_FILES}
+        sources = fixture_sources()
         for text in (
             "# RPMs fetched from Fedora 45",
             "jobs:\n  fedora:",

@@ -7,7 +7,7 @@ import re
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANIFEST_PATH = os.path.join(HERE, "..", "manifests", "nvidia-620.70.06.json")
+MANIFEST_PATH = os.path.join(HERE, "..", "manifests", "nvidia-620.85.02.json")
 
 with open(MANIFEST_PATH, encoding="utf-8") as fh:
     M = json.load(fh)
@@ -18,13 +18,20 @@ def pkg_by_name(name):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_firmware_matches_vendor_archive(self):
+        files = pkg_by_name("nvidia-firmware-ga10x")["files"]
+        self.assertEqual({f["archive"]: f.get("sha256") for f in files if f["archive"].endswith(".bin")}, {
+            "firmware/gsp_ga10x.bin": "2da65872affcb63ff5e72277e56aef1ccb879112c94c9dbade924690caf8e422",
+            "firmware/ucodes_ga10x.bin": "2104976ffcb0104362fd0c2b7738bb1a5c5ad17e3903adcf05f1609906a92b64",
+        })
+
     def test_schema_and_pins(self):
         self.assertEqual(M["schema"], "luminusos.nvidia-packaging/1")
         va = M["vendor_archive"]
         self.assertRegex(va["sha256"], r"^[0-9a-f]{64}$")
         self.assertRegex(va["license_sha256"], r"^[0-9a-f]{64}$")
         self.assertTrue(va["url"].startswith("https://download.nvidia.com/"))
-        self.assertEqual(M["driver_version"], "620.70.06")
+        self.assertEqual(M["driver_version"], "620.85.02")
         self.assertEqual(pkg_by_name("nvidia-runtime")["version"], M["driver_version"])
         self.assertEqual(pkg_by_name("nvidia-firmware-ga10x")["version"], M["driver_version"])
 
@@ -72,12 +79,12 @@ class ManifestTests(unittest.TestCase):
     def test_system_allows_fully_justified(self):
         import fnmatch
         allowed_verified = {
-            "target-image-inventory-2026-11-22",
+            "fedora-46-toolchain-2027-01-01",
         }
         for entry in M["system_allows"]:
             self.assertIsInstance(entry, dict, "allow entries must carry evidence")
             self.assertRegex(entry.get("provider", ""), r"^[A-Za-z0-9._+-]+\.fc\d+\.",
-                             f"provider must be an exact NVR from guest inventory: {entry}")
+                             f"provider must be an exact NVR from the recorded inventory: {entry}")
             self.assertIn(entry.get("verified"), allowed_verified, str(entry))
             if "verified_note" in entry:
                 self.assertIsInstance(entry["verified_note"], str, str(entry))
@@ -107,14 +114,14 @@ class ManifestTests(unittest.TestCase):
 
     def test_gpucomp_is_packaged_not_excluded(self):
         rt = pkg_by_name("nvidia-runtime")
-        self.assertTrue(any(s["archive"] == "libnvidia-gpucomp.so.620.70.06" for s in rt["files"]),
+        self.assertTrue(any(s["archive"] == "libnvidia-gpucomp.so.620.85.02" for s in rt["files"]),
                         "guest build proved libnvidia-eglcore/glcore DT_NEED gpucomp; it must ship")
 
     def test_libcuda_is_packaged_for_container_tools(self):
         rt = pkg_by_name("nvidia-runtime")
-        self.assertIn("usr/lib64/libcuda.so.620.70.06", {s["install"] for s in rt["files"]},
+        self.assertIn("usr/lib64/libcuda.so.620.85.02", {s["install"] for s in rt["files"]},
                       "Toolbx and nvidia-container-toolkit locate the driver through libcuda.so.<version>")
-        self.assertIn({"install": "usr/lib64/libcuda.so.1", "target": "libcuda.so.620.70.06"},
+        self.assertIn({"install": "usr/lib64/libcuda.so.1", "target": "libcuda.so.620.85.02"},
                       rt["symlinks"])
 
     def test_dlopen_excludes_compile(self):
@@ -163,8 +170,8 @@ class ManifestTests(unittest.TestCase):
             "usr/share/egl/egl_external_platform.d/20_nvidia_xcb.json",
             "usr/share/egl/egl_external_platform.d/20_nvidia_xlib.json",
             "usr/share/vulkan/icd.d/nvidia_icd.json",
-            "usr/lib64/libGLX_nvidia.so.620.70.06",
-            "usr/lib64/libnvidia-ml.so.620.70.06",
+            "usr/lib64/libGLX_nvidia.so.620.85.02",
+            "usr/lib64/libnvidia-ml.so.620.85.02",
             "usr/bin/nvidia-smi",
         ]:
             self.assertIn(need, installs)

@@ -10,16 +10,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
-MANIFEST = HERE.parent / "manifests/nvidia-620.70.06.json"
+MANIFEST = HERE.parent / "manifests/nvidia-620.85.02.json"
 ALLOWED_HOSTS = {"download.nvidia.com", "codeload.github.com", "kojipkgs.fedoraproject.org"}
-KERNEL = "7.3.6-300.fc45.x86_64"
-SOURCE_URL = "https://codeload.github.com/NVIDIA/open-gpu-kernel-modules/tar.gz/refs/tags/620.70.06"
-SOURCE_SHA256 = "bc9fa156dcdc5e0ed19c3c9ea70cfe2b8c9a0fdc415426af1ba5c3a1f9a7238d"
+KERNEL = "7.4.0-59.fc46.x86_64"
+SOURCE_URL = "https://codeload.github.com/NVIDIA/open-gpu-kernel-modules/tar.gz/refs/tags/620.85.02"
+SOURCE_SHA256 = "afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58"
 SOURCE_LIMIT = 256 << 20
 KERNEL_DEVEL_LIMIT = 128 << 20
 KERNEL_DEVEL_URL = (
-    "https://kojipkgs.fedoraproject.org/packages/kernel/7.3.6/300.fc45"
-    f"/data/signed/f577861e/x86_64/kernel-devel-{KERNEL}.rpm"
+    "https://kojipkgs.fedoraproject.org/packages/kernel/7.4.0/59.fc46"
+    f"/data/signed/91211fce/x86_64/kernel-devel-{KERNEL}.rpm"
 )
 
 

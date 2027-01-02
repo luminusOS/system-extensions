@@ -20,10 +20,10 @@ class KernelPinTests(unittest.TestCase):
             rpm = Path(tmp) / "kernel.rpm"
             rpm.write_bytes(b"workstation kernel")
             target = {
-                "version": "45.abcdef012345",
+                "version": "46.abcdef012345",
                 "manifest": "sha256:" + "a" * 64,
                 "architecture": "x86_64",
-                "kernel": "7.4.0-300.fc45.x86_64",
+                "kernel": "7.4.0-60.fc46.x86_64",
                 "kernel_devel_sha256": hashlib.sha256(rpm.read_bytes()).hexdigest(),
             }
 
@@ -33,7 +33,7 @@ class KernelPinTests(unittest.TestCase):
                     capture_output=True, text=True, check=False,
                 )
 
-            for version in ("45.abcdef012345", "45.20261202.0"):
+            for version in ("46.abcdef012345", "46.20261202.0"):
                 with self.subTest(version=version):
                     accepted = run(target | {"version": version})
                     self.assertEqual(accepted.returncode, 0, accepted.stderr)
@@ -43,11 +43,13 @@ class KernelPinTests(unittest.TestCase):
                 {"manifest": "latest"},
                 {"architecture": "aarch64"},
                 {"kernel": "../bad.x86_64"},
-                {"kernel": "7.4.0-300.fc45.aarch64"},
+                {"kernel": "7.4.0-60.fc46.aarch64"},
                 {"kernel_devel_sha256": "0" * 64},
                 {"kernel_devel_sha256": ""},
                 {"version": ""},
                 {"version": "44.abcdef012345"},
+                {"version": "45.20270101.1"},
+                {"kernel": "7.4.0-59.fc45.x86_64"},
                 {"extra": "unexpected"},
             ):
                 with self.subTest(changed=changed):
@@ -57,7 +59,7 @@ class KernelPinTests(unittest.TestCase):
             self.assertNotEqual(run(nevra_only).returncode, 0)
 
             isolated_nevra = subprocess.run(
-                [sys.executable, ENTRY, "7.4.0-300.fc45.x86_64", rpm],
+                [sys.executable, ENTRY, "7.4.0-60.fc46.x86_64", rpm],
                 capture_output=True, text=True, check=False,
             )
             self.assertNotEqual(isolated_nevra.returncode, 0)
@@ -78,14 +80,10 @@ class KernelPinTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("duplicate JSON key", result.stderr)
 
-    def test_known_kernel_pins_are_distinct(self):
+    def test_fedora_46_is_the_only_pinned_kernel(self):
         self.assertEqual(
-            kernel_pin.PINS["7.3.6-300.fc45.x86_64"],
-            "7b78618384afb3bd544258f01fd221df92bfc0c446b3b61ee34857d14769910c",
-        )
-        self.assertEqual(
-            kernel_pin.PINS["7.3.4-300.fc45.x86_64"],
-            "15fee909a66e996421444d42fff9a1a1555fc6689abdb45f01fe72d65dc8f59e",
+            kernel_pin.PINS,
+            {"7.4.0-59.fc46.x86_64": "99e49991f439280aaf1e023f97d9335000480e18b4cb57a12a643cee3ff9e133"},
         )
 
     def test_wrong_kernel_bytes_and_unknown_target_are_rejected(self):

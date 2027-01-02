@@ -84,6 +84,9 @@ class RecipeDiagnosticsTests(unittest.TestCase):
             directory.mkdir(parents=True)
         self.wrapper = self.recipe / "bin" / ENTRY.name
         shutil.copyfile(ENTRY, self.wrapper)
+        (self.recipe / "bin/hosted-handoff-rpm.py").write_text(
+            "import os\nif os.environ.get('FAULT') == 'signature': raise SystemExit(1)\n"
+        )
         (self.recipe / "bin/ci-fetch.py").write_text(
             "import sys\nif sys.argv[1] == '--kernel': print('fixture')\n"
         )
@@ -141,6 +144,7 @@ printf '%s\\n' "$FIXTURE_PRIVATE" >&2
         for fault, phase in (
             ("inventory", "toolchain inventory"),
             ("module", "module build"),
+            ("signature", "module build"),
             ("checksum", "module checksum"),
             ("vendor", "vendor packaging: no trustworthy subphase reported"),
             ("startup", "Docker startup or invocation; no trustworthy phase reported"),
@@ -176,7 +180,7 @@ exit "$FAULT"
             "if sys.argv[1] == '--kernel':\n    print('fixture')\n"
             "elif os.environ['FAULT'] == 'input':\n    sys.exit(1)\n"
             "else:\n"
-            f"    (Path(sys.argv[1]) / 'NVIDIA-Linux-x86_64-620.70.06.run').write_text({launcher!r})\n"
+            f"    (Path(sys.argv[1]) / 'NVIDIA-Linux-x86_64-620.85.02.run').write_text({launcher!r})\n"
         )
         for name in ("rpm", "gcc", "g++"):
             self.write_executable(self.binaries / name, "#!/usr/bin/env bash\nexit 99\n")
@@ -263,7 +267,7 @@ printf '%s\\n' "$3"
         inputs.mkdir(exist_ok=True)
         for name in ("build-candidate.sh", "package-nvidia.sh", "stage.py", "linkcheck.py"):
             shutil.copyfile(ENTRY.parent / name, self.recipe / "bin" / name)
-        archive = inputs / "NVIDIA-Linux-x86_64-620.70.06.run"
+        archive = inputs / "NVIDIA-Linux-x86_64-620.85.02.run"
         archive.write_text("""\
 set -eu
 printf '%s\\n' "$FIXTURE_PRIVATE" >&2
@@ -293,8 +297,8 @@ case "$FAULT" in
     extract-after) mkdir .extracted-from ;;
 esac
 mkdir -p "$3/kernel-open/nvidia" "$3/kernel-open/common/inc"
-printf '%s\\n' '-DNV_VERSION_STRING=\\"620.70.06\\"' > "$3/kernel-open/Kbuild"
-printf '%s\\n' 'fixture' '620.70.06' > "$3/.manifest"
+printf '%s\\n' '-DNV_VERSION_STRING=\\"620.85.02\\"' > "$3/kernel-open/Kbuild"
+printf '%s\\n' 'fixture' '620.85.02' > "$3/.manifest"
 [ "$FAULT" != payload ] || printf '%s\\n' "$FIXTURE_PRIVATE" > "$3/.manifest"
 printf '%s\\n' '#define NV_FIRMWARE_FOR_NAME(name)  "nvidia/" NV_VERSION_STRING "/" name ".bin"' \
     > "$3/kernel-open/nvidia/nv.c"
@@ -304,7 +308,7 @@ printf '%s\\n' "$FIXTURE_PRIVATE" > "$3/LICENSE"
 """)
         sha = hashlib.sha256(archive.read_bytes()).hexdigest()
         manifest = {
-            "driver_version": "620.70.06",
+            "driver_version": "620.85.02",
             "vendor_archive": {
                 "url": "https://invalid.test/",
                 "sha256": "0" * 64 if fault == "pin" else sha,
@@ -315,11 +319,11 @@ printf '%s\\n' "$FIXTURE_PRIVATE" > "$3/LICENSE"
             "system_allows": [],
             "loader_conflicts": [],
             "packages": [
-                {"name": name, "version": "620.70.06", "files": [{"archive": "LICENSE", "install": "LICENSE"}]}
+                {"name": name, "version": "620.85.02", "files": [{"archive": "LICENSE", "install": "LICENSE"}]}
                 for name in ("nvidia-runtime", "nvidia-firmware-ga10x")
             ],
         }
-        manifest_path = self.recipe / "manifests/nvidia-620.70.06.json"
+        manifest_path = self.recipe / "manifests/nvidia-620.85.02.json"
         manifest_path.parent.mkdir(exist_ok=True)
         manifest_path.write_text(json.dumps(manifest))
         self.write_executable(self.binaries / "sha256sum", """\

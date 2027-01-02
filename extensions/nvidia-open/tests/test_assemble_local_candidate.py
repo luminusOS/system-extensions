@@ -20,8 +20,8 @@ assembler = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(assembler)
 MODULES = ("nvidia.ko", "nvidia-drm.ko", "nvidia-modeset.ko", "nvidia-uvm.ko")
 ARCHIVES = (
-    "nvidia-runtime-620.70.06.tar.gz",
-    "nvidia-firmware-ga10x-620.70.06.tar.gz",
+    "nvidia-runtime-620.85.02.tar.gz",
+    "nvidia-firmware-ga10x-620.85.02.tar.gz",
     "source-and-notices.tar.gz",
 )
 PRODUCER = {
@@ -32,10 +32,10 @@ PRODUCER = {
     "attempt": 1,
 }
 TARGET = {
-    "version": "620.70000000.06",
+    "version": "46.20270101.1",
     "manifest": "sha256:" + "b" * 64,
     "architecture": "x86_64",
-    "kernel": "7.3.4-300.fc45.x86_64",
+    "kernel": "7.4.0-59.fc46.x86_64",
     "kernel_devel_sha256": "c" * 64,
 }
 
@@ -51,7 +51,7 @@ def load_receipt_module():
     return module
 
 
-def make_modinfo_stub(tools: Path, kernel: str, *, version: str = "620.70.06", signer: str = "") -> Path:
+def make_modinfo_stub(tools: Path, kernel: str, *, version: str = "620.85.02", signer: str = "") -> Path:
     tools.mkdir(parents=True, exist_ok=True)
     signer_cmd = f'printf "%s\\n" "{signer}"' if signer else ":"
     modinfo = tools / "modinfo"
@@ -74,12 +74,12 @@ def create_fixture_receipt(directory: Path, target: dict[str, object] = TARGET) 
 
 class AssembleLocalCandidateTests(unittest.TestCase):
     def test_target_version_accepts_only_historical_or_workstation_formats(self):
-        for version in ("45.abcdef012345", "45.0123456789ab", "45.20261202.0"):
+        for version in ("46.abcdef012345", "46.0123456789ab", "46.20261202.0"):
             with self.subTest(version=version):
                 assembler.validate_identity(TARGET | {"version": version}, assembler.TARGET)
         for version in ("44.abcdef012345", "45.ABCDEF012345", "45.abcdef01234",
-                        "45.abcdef0123456", "45.abcdef01234g", "45.abcdef012345.0",
-                        "45.20261202", "45.20261202.0\n", "45.-abcdef01234"):
+                        "46.abcdef0123456", "45.abcdef01234g", "46.abcdef012345.0",
+                        "46.20261202", "46.20261202.0\n", "45.-abcdef01234"):
             with self.subTest(version=version):
                 with self.assertRaises(ValueError):
                     assembler.validate_identity(TARGET | {"version": version}, assembler.TARGET)
@@ -249,7 +249,7 @@ class AssembleLocalCandidateTests(unittest.TestCase):
                 "if field == 'vermagic':\n"
                 "    print(os.environ['TEST_KERNEL'] + ' SMP')\n"
                 "elif field == 'version':\n"
-                "    print('620.70.06')\n"
+                "    print('620.85.02')\n"
             )
             modinfo.chmod(0o755)
             env = os.environ | {

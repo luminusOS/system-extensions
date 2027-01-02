@@ -10,6 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = "ghcr.io/luminusos/luminusos-workstation"
+CANDIDATES = "ghcr.io/luminusos/luminusos-candidates"
 PROJECT = "luminusOS/system-extensions"
 PROJECT_ID = 1474434141
 WORKFLOW = ".github/workflows/nvidia-open-handoff.yml"
@@ -18,7 +19,6 @@ INDEXES = {"application/vnd.oci.image.index.v1+json",
            "application/vnd.docker.distribution.manifest.list.v2+json"}
 MANIFESTS = {"application/vnd.oci.image.manifest.v1+json",
              "application/vnd.docker.distribution.manifest.v2+json"}
-KERNEL = re.compile(r"([0-9]+(?:\.[0-9]+)*)-([0-9][A-Za-z0-9._+~]*\.fc45)\.x86_64")
 
 
 def load(name):
@@ -46,10 +46,17 @@ def checked_json(raw, expected):
     return json.loads(raw)
 
 
-def workstation():
-    raw = command("skopeo", "inspect", "--raw", f"docker://{REPO}:testing-45")
+def workstation(candidate_ref=""):
+    repo, key, ref = REPO, "luminusos.pub", f"{REPO}:testing-46"
+    if candidate_ref:
+        if not re.fullmatch(re.escape(CANDIDATES) + r"@sha256:[0-9a-f]{64}", candidate_ref):
+            raise ValueError("expected the immutable candidate index")
+        repo, key, ref = CANDIDATES, "candidate.pub", candidate_ref
+    raw = command("skopeo", "inspect", "--raw", f"docker://{ref}")
     digest = "sha256:" + sha(raw)
-    command("cosign", "verify", "--key", str(HERE.parent / "luminusos.pub"), f"{REPO}@{digest}")
+    if candidate_ref and candidate_ref != f"{repo}@{digest}":
+        raise ValueError("candidate index digest mismatch")
+    command("cosign", "verify", "--key", str(HERE.parent / key), f"{repo}@{digest}")
     index = checked_json(raw, digest)
     if index.get("schemaVersion") != 2 or index.get("mediaType") not in INDEXES:
         raise ValueError("expected a signed Workstation index")
@@ -60,7 +67,7 @@ def workstation():
     child = matches[0]["digest"]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", child):
         raise ValueError("invalid platform digest")
-    ref = f"docker://{REPO}@{child}"
+    ref = f"docker://{repo}@{child}"
     manifest = checked_json(command("skopeo", "inspect", "--raw", ref), child)
     if manifest.get("schemaVersion") != 2 or manifest.get("mediaType") != matches[0]["mediaType"]:
         raise ValueError("unexpected Workstation manifest")
@@ -70,9 +77,9 @@ def workstation():
     version = labels["org.opencontainers.image.version"]
     kernel = labels["ostree.linux"]
     if (config.get("os") != "linux" or config.get("architecture") != "amd64"
-            or labels.get("org.luminusos.core.fedora") != "45"
-            or not re.fullmatch(r"45\.[0-9]{8}\.[1-9][0-9]*", version)
-            or not KERNEL.fullmatch(kernel)):
+            or labels.get("org.luminusos.core.fedora") != "46"
+            or not re.fullmatch(r"46\.[0-9]{8}\.[1-9][0-9]*", version)
+            or not inputs.KERNEL.fullmatch(kernel)):
         raise ValueError("invalid Workstation platform, version or kernel")
     return {"version": version, "manifest": child, "kernel": kernel, "architecture": "x86_64"}
 
@@ -185,17 +192,14 @@ def check_upstream():
         print(f"::warning::Review NVIDIA {newest}; continuing with the approved {approved} recipe")
 
 
-def discover():
-    target = workstation()
+def discover(candidate_ref=""):
+    target = workstation(candidate_ref)
     tag = f"nvidia-open-{driver_version()}-{target['manifest'][7:]}-{recipe_id()}"
     if existing(tag):
         print(f"Already published: https://github.com/{PROJECT}/releases/tag/{tag}")
         return {"exists": "true"}
     kernel = target["kernel"]
-    version, release = KERNEL.fullmatch(kernel).groups()
-    url = inputs.validate_kernel_url(
-        f"https://kojipkgs.fedoraproject.org/packages/kernel/{version}/{release}"
-        f"/data/signed/f577861e/x86_64/kernel-devel-{kernel}.rpm")
+    url = inputs.kernel_url(kernel)
     target["kernel_devel_sha256"] = rpm_digest(url)
     raw = json.dumps(target, sort_keys=True, separators=(",", ":"))
     inputs.validate_target(raw)
@@ -209,7 +213,7 @@ def main(env):
     ):
         raise ValueError("independent builds require a fresh run without supplied inputs")
     check_upstream()
-    values = discover()
+    values = discover(env.get("CANDIDATE_REF", ""))
     with Path(env["GITHUB_OUTPUT"]).open("a", encoding="ascii") as output:
         for name, value in values.items():
             if not value.isprintable():

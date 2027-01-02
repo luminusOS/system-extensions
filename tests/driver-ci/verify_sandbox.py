@@ -12,7 +12,7 @@ from sandbox_handoff import collect, confirm_teardown
 
 HOSTED_IMAGE = (
     "registry.fedoraproject.org/fedora@"
-    "sha256:9a25fbd290b867469a9da1ba235b81a41fdde57e007532efb25c34ccde0442ed"
+    "sha256:f255f3d90d94214d76e4c5c642d26e57d6d9766ce84b6a74667dc0742e08c489"
 )
 CACHED_IMAGE = "sha256:2ebd1b6dd1ae3ed5c60a30e597d2833fd9c6c7c3370a403c2326693b5d8be41a"
 FIXTURE_ENV = {

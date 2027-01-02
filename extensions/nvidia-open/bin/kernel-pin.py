@@ -6,8 +6,7 @@ import sys
 from pathlib import Path
 
 PINS = {
-    "7.3.4-300.fc45.x86_64": "15fee909a66e996421444d42fff9a1a1555fc6689abdb45f01fe72d65dc8f59e",
-    "7.3.6-300.fc45.x86_64": "7b78618384afb3bd544258f01fd221df92bfc0c446b3b61ee34857d14769910c",
+    "7.4.0-59.fc46.x86_64": "99e49991f439280aaf1e023f97d9335000480e18b4cb57a12a643cee3ff9e133",
 }
 
 
@@ -47,7 +46,8 @@ def verify_target(value, rpm):
     spec.loader.exec_module(module)
     target = module.load_identity(value)
     module.validate_identity(target, module.TARGET)
-    if target["architecture"] != "x86_64" or not target["kernel"].endswith(".x86_64"):
+    if (target["architecture"] != "x86_64" or not target["version"].startswith("46.")
+            or not target["kernel"].endswith(".fc46.x86_64")):
         raise ValueError("unsupported target architecture or kernel")
     verify_digest(rpm, target["kernel_devel_sha256"])
     return target["kernel"]

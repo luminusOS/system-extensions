@@ -16,8 +16,8 @@ DOCUMENT_LIMIT = 16 * 1024
 FILE_LIMIT = 128 << 20
 MODULES = ("nvidia.ko", "nvidia-drm.ko", "nvidia-modeset.ko", "nvidia-uvm.ko")
 FILES = MODULES + (
-    "nvidia-runtime-620.70.06.tar.gz",
-    "nvidia-firmware-ga10x-620.70.06.tar.gz",
+    "nvidia-runtime-620.85.02.tar.gz",
+    "nvidia-firmware-ga10x-620.85.02.tar.gz",
     "source-and-notices.tar.gz",
 )
 PRODUCER = {
@@ -28,7 +28,7 @@ PRODUCER = {
     "attempt": None,
 }
 TARGET = {
-    "version": r"(?:[0-9]+\.[0-9]{8}\.[0-9]+|45\.[0-9a-f]{12})",
+    "version": r"(?:[0-9]+\.[0-9]{8}\.[0-9]+|4[56]\.[0-9a-f]{12})",
     "manifest": r"sha256:[0-9a-f]{64}",
     "architecture": r"[a-z0-9_]+",
     "kernel": r"[A-Za-z0-9][A-Za-z0-9._+-]*",

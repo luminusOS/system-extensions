@@ -14,16 +14,18 @@ if ! scratch=$(realpath -e -- "$3") ||
     die "scratch must be an owned directory with mode 0700"
 fi
 
-version=620.70.06
-kernel=${4-7.3.4-300.fc45.x86_64}
-source_sha=bc9fa156dcdc5e0ed19c3c9ea70cfe2b8c9a0fdc415426af1ba5c3a1f9a7238d
+version=620.85.02
+kernel=${4-7.4.0-59.fc46.x86_64}
+source_sha=afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 job=$(mktemp -d -- "$scratch/nvidia-modules.XXXXXXXX")
 complete=0
+work=
 cleanup() {
-    if (( complete )); then
-        rm -rf -- "$job/work"
-    else
+    if [[ -n $work ]]; then
+        rm -rf -- "$work"
+    fi
+    if (( ! complete )); then
         rm -rf -- "$job"
     fi
 }
@@ -31,8 +33,13 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-work="$job/work"
-mkdir -- "$work"
+build_path="$job/work"
+if [[ ${NVIDIA_ISOLATED_BUILD:-0} == 1 ]]; then
+    # Kernel WARN sites retain absolute header paths even with -ffile-prefix-map.
+    build_path=/work/module-build
+fi
+mkdir -m 0700 -- "$build_path"
+work=$build_path
 cp -- "$1" "$work/source.tar.gz"
 cp -- "$2" "$work/kernel-devel.rpm"
 cd -- "$work"
@@ -56,7 +63,8 @@ source_dir="$work/open-gpu-kernel-modules-$version"
 kernel_dir="$work/usr/src/kernels/$kernel"
 [[ -f $kernel_dir/Module.symvers && -f $source_dir/Makefile ]] ||
     die "Pinned inputs did not provide the expected build tree"
-make -C "$source_dir" -j6 modules SYSSRC="$kernel_dir" SYSOUT="$kernel_dir" >&2
+LC_ALL=C make -C "$source_dir" -j6 modules SYSSRC="$kernel_dir" SYSOUT="$kernel_dir" \
+    NV_BUILD_USER=builder NV_BUILD_HOST=luminusos DATE='date -u -d @1795957006' >&2
 
 mkdir -- "$work/unsigned"
 modules=(nvidia.ko nvidia-modeset.ko nvidia-drm.ko nvidia-uvm.ko)

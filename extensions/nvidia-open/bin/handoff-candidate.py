@@ -50,7 +50,7 @@ NOTICES = {
     "NVIDIA-acknowledgements.html": "nvidia_acknowledgements",
     "NVIDIA-supported-gpus-LICENSE": "nvidia_supported_gpus_license",
     "kernel-open-COPYING": "kernel_open_copying",
-    "open-gpu-kernel-modules-620.70.06.tar.gz": "source_archive",
+    "open-gpu-kernel-modules-620.85.02.tar.gz": "source_archive",
 }
 
 
@@ -267,9 +267,12 @@ def run(args):
             return run_stage(name, [interpreter, str(script), *map(str, arguments)],
                              stage_env, scratch, args.timeout, args.shutdown_timeout, checkpoint)
 
+        build_env = env.copy()
+        if dry_run and os.environ.get("NVIDIA_ISOLATED_BUILD") == "1":
+            build_env["NVIDIA_ISOLATED_BUILD"] = "1"
         modules = child_directory(stage("build", args.build_script, [
             copies["source_archive"], copies["kernel_devel_rpm"], scratch,
-            "--target-json", args.target_json]), scratch)
+            "--target-json", args.target_json], build_env), scratch)
         companion = scratch / "source-and-notices.tar.gz"
         notice_args = ["build", "--output", companion, "--pins-json", args.pins_json]
         for name, key in NOTICES.items():

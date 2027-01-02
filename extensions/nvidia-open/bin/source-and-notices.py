@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import BinaryIO
 
 HERE = Path(__file__).resolve().parent
-MANIFEST = HERE.parent / "manifests/nvidia-620.70.06.json"
-DRIVER_VERSION = "620.70.06"
+MANIFEST = HERE.parent / "manifests/nvidia-620.85.02.json"
+DRIVER_VERSION = "620.85.02"
 SOURCE_ARCHIVE = f"open-gpu-kernel-modules-{DRIVER_VERSION}.tar.gz"
-SOURCE_SHA256 = "bc9fa156dcdc5e0ed19c3c9ea70cfe2b8c9a0fdc415426af1ba5c3a1f9a7238d"
+SOURCE_SHA256 = "afdbd06c129d83834caee49d9764ac8fe0afb2dd07e6030db776ef18befaad58"
 NOTICES = (
     "NVIDIA-LICENSE",
     "NVIDIA-acknowledgements.html",

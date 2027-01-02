@@ -121,7 +121,9 @@ class IsolationTests(unittest.TestCase):
         workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
         jobs = workflow["jobs"]
         self.assertFalse(workflow[True]["workflow_dispatch"]["inputs"]["independent"]["default"])
-        self.assertEqual(jobs["discover"]["permissions"], {"contents":"read"})
+        self.assertEqual(jobs["discover"]["permissions"], {"contents": "read", "packages": "read"})
+        self.assertFalse(any("packages" in job["permissions"] for name, job in jobs.items()
+                             if name != "discover"))
         self.assertIn("!inputs.oidc_diagnostic", jobs["discover"]["if"])
         self.assertEqual(jobs["discover"]["steps"][0],jobs["handoff"]["steps"][0])
         self.assertEqual(jobs["discover"]["steps"][1]["with"]["fetch-depth"], 0)
@@ -144,6 +146,57 @@ class IsolationTests(unittest.TestCase):
         self.assertIn("sha256sum --check",publish["run"])
         self.assertIn("--prerelease",publish["run"])
         self.assertNotIn("GH_TOKEN",str(jobs["handoff"]))
+
+    def test_discovery_uses_ephemeral_ghcr_auth_only_for_private_candidates(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())
+        job = workflow["jobs"]["discover"]
+        step, = [step for step in job["steps"] if step.get("id") == "select"]
+        self.assertEqual(step["env"]["GHCR_TOKEN"], "${{ inputs.candidate_ref && github.token || '' }}")
+        self.assertFalse(job["steps"][1]["with"]["persist-credentials"])
+        for mode in ("public", "private", "login-failure", "verify-failure", "missing-token",
+                     "mutable-ref", "wrong-repository"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                script = r'''
+docker() {
+    printf 'login invoked\n' >&2
+    [[ "$*" == "login ghcr.io --username fixture --password-stdin" ]] || return 91
+    [[ "$(cat)" == "fixture-secret" ]] || return 92
+    if printenv GHCR_TOKEN >/dev/null; then return 90; fi
+    [[ "$DOCKER_CONFIG" == "$RUNNER_TEMP/"* && "$(stat -c %a "$DOCKER_CONFIG")" == 700 ]] || return 93
+    printf 'fixture-auth' > "$DOCKER_CONFIG/config.json"
+    [[ "$MODE" != login-failure ]] || return 94
+}
+python3() {
+    [[ "$*" == "-B extensions/nvidia-open/bin/independent-release.py" ]] || return 95
+    [[ ! -v GHCR_TOKEN ]] || return 96
+    if [[ "$MODE" == public ]]; then
+        [[ ! -v DOCKER_CONFIG && ! -v REGISTRY_AUTH_FILE ]] || return 97
+    else
+        [[ "$REGISTRY_AUTH_FILE" == "$DOCKER_CONFIG/config.json" && -s "$REGISTRY_AUTH_FILE" ]] || return 98
+    fi
+    printf 'discovery invoked\n'
+    [[ "$MODE" != verify-failure ]] || return 99
+}
+'''
+                env = {
+                    "PATH": "/usr/bin:/bin", "RUNNER_TEMP": tmp, "MODE": mode,
+                    "GITHUB_ACTOR": "fixture",
+                    "GHCR_TOKEN": "" if mode in ("public", "missing-token") else "fixture-secret",
+                    "CANDIDATE_REF": "" if mode == "public" else
+                        "ghcr.io/luminusos/luminusos-candidates@sha256:" + "a" * 64,
+                }
+                if mode == "mutable-ref":
+                    env["CANDIDATE_REF"] = "ghcr.io/luminusos/luminusos-candidates:testing-46"
+                if mode == "wrong-repository":
+                    env["CANDIDATE_REF"] = "ghcr.io/other/repo@sha256:" + "a" * 64
+                result = subprocess.run(["bash", "-c", script + step["run"]], env=env, capture_output=True,
+                                        text=True, timeout=10)
+                self.assertEqual(result.returncode == 0, mode in ("public", "private"), result.stderr)
+                self.assertEqual("login invoked" in result.stderr, mode in ("private", "login-failure", "verify-failure"))
+                self.assertEqual("discovery invoked" in result.stdout, mode in ("public", "private", "verify-failure"))
+                self.assertNotIn("fixture-secret", result.stdout + result.stderr)
+                self.assertEqual(list(root.iterdir()), [])
 
     def test_release_command_rejects_partial_writes_and_occupied_tags(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/nvidia-open-handoff.yml").read_text())

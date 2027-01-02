@@ -9,6 +9,10 @@ on:
         description: Discover the signed testing Workstation and prepare its NVIDIA prerelease
         type: boolean
         default: false
+      candidate_ref:
+        description: Optional signed Workstation candidate index by digest for independent discovery
+        type: string
+        required: false
       target_json:
         description: Canonical target JSON for a supplied target only
         type: string
@@ -150,6 +154,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
     outputs:
       target: ${{ steps.select.outputs.target }}
       url: ${{ steps.select.outputs.url }}
@@ -171,11 +176,29 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
       - name: Resolve signed testing image and approved recipe
         id: select
+        shell: bash
         env:
+          CANDIDATE_REF: ${{ inputs.candidate_ref }}
+          GHCR_TOKEN: ${{ inputs.candidate_ref && github.token || '' }}
           TARGET_JSON: ${{ inputs.target_json }}
           KERNEL_DEVEL_URL: ${{ inputs.kernel_devel_url }}
           NOTICE_PINS_JSON: ${{ inputs.notice_pins_json }}
-        run: python3 -B extensions/nvidia-open/bin/independent-release.py
+        run: |
+          set -euo pipefail
+          export -n GHCR_TOKEN
+          if [[ -n "$CANDIDATE_REF" ]]; then
+            [[ "$CANDIDATE_REF" =~ ^ghcr\.io/luminusos/luminusos-candidates@sha256:[0-9a-f]{64}$ ]]
+            [[ -n "$GHCR_TOKEN" ]]
+            umask 077
+            DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/ghcr-discovery.XXXXXXXX")"
+            export DOCKER_CONFIG
+            export REGISTRY_AUTH_FILE="$DOCKER_CONFIG/config.json"
+            trap 'rm -f -- "$REGISTRY_AUTH_FILE"; rmdir -- "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+            test -s "$REGISTRY_AUTH_FILE"
+          fi
+          unset GHCR_TOKEN
+          python3 -B extensions/nvidia-open/bin/independent-release.py
 
   release:
     needs: [discover, handoff]

@@ -84,14 +84,15 @@ def main():
             "--target-json", config["target"], "--producer", config["producer"],
             "--pins-json", config["pins"], "--source-archive", str(source),
             "--kernel-devel-rpm", str(rpm),
-            "--runtime-archive", str(output / "nvidia-runtime-620.70.06.tar.gz"),
-            "--firmware-archive", str(output / "nvidia-firmware-ga10x-620.70.06.tar.gz"),
+            "--runtime-archive", str(output / "nvidia-runtime-620.85.02.tar.gz"),
+            "--firmware-archive", str(output / "nvidia-firmware-ga10x-620.85.02.tar.gz"),
             "--nvidia-license", str(files["NVIDIA-LICENSE"]),
             "--nvidia-acknowledgements", str(files["NVIDIA-acknowledgements.html"]),
             "--nvidia-supported-gpus-license", str(files["NVIDIA-supported-gpus-LICENSE"]),
             "--kernel-open-copying", str(copying), "--dry-run",
             "--output-archive", "/work/out/candidate.tar",
-        ], env=os.environ | {"TMPDIR": candidate_tmp}, stage="candidate_run", nested=True)
+        ], env=os.environ | {"TMPDIR": candidate_tmp, "NVIDIA_ISOLATED_BUILD": "1"},
+           stage="candidate_run", nested=True)
 
 
 if __name__ == "__main__":

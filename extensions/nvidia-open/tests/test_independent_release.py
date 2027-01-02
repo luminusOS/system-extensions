@@ -23,11 +23,28 @@ def digest(raw):
 
 
 class ReleaseTests(unittest.TestCase):
-    def image(self, *, kernel="7.3.11-300.fc45.x86_64", version="45.20261229.1",
+    def test_signed_candidate_index_can_bootstrap_the_testing_line(self):
+        index, manifest, config = self.image()
+        repo = "ghcr.io/luminusos/luminusos-candidates"
+        ref = repo + "@" + digest(index)
+        with patch.object(release, "command", side_effect=[index, b"", manifest, config]) as cmd:
+            self.assertEqual(release.workstation(ref)["manifest"], digest(manifest))
+            self.assertEqual(cmd.call_args_list[0].args[-1], "docker://" + ref)
+            self.assertEqual(cmd.call_args_list[1].args[-1], ref)
+            self.assertTrue(cmd.call_args_list[1].args[-2].endswith("/candidate.pub"))
+            self.assertEqual(cmd.call_args_list[2].args[-1], f"docker://{repo}@{digest(manifest)}")
+        for bad in (repo + ":testing-46", ref.replace(repo, "ghcr.io/other/repo"), ref + "\n"):
+            with patch.object(release, "command") as cmd, self.assertRaises(ValueError):
+                release.workstation(bad)
+            cmd.assert_not_called()
+        with patch.object(release, "command", return_value=index+b" "), self.assertRaises(ValueError):
+            release.workstation(ref)
+
+    def image(self, *, kernel="7.4.0-59.fc46.x86_64", version="46.20270101.1",
               arch="amd64", count=1):
         config = encoded({"os": "linux", "architecture": arch, "config": {"Labels": {
             "org.opencontainers.image.version": version, "ostree.linux": kernel,
-            "org.luminusos.core.fedora": "45",
+            "org.luminusos.core.fedora": "46",
         }}})
         media = "application/vnd.oci.image.manifest.v1+json"
         manifest = encoded({"mediaType": media, "schemaVersion": 2, "config": {"digest": digest(config)}})
@@ -42,7 +59,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "command", side_effect=[index, b"", manifest, config]) as calls:
             image = release.workstation()
         self.assertEqual(image["manifest"], digest(manifest))
-        self.assertEqual(image["kernel"], "7.3.11-300.fc45.x86_64")
+        self.assertEqual(image["kernel"], "7.4.0-59.fc46.x86_64")
         self.assertEqual(calls.call_args_list[1].args[:2], ("cosign", "verify"))
         self.assertEqual(calls.call_args_list[1].args[-1], release.REPO + "@" + digest(index))
         for call in calls.call_args_list[2:]:
@@ -56,8 +73,8 @@ class ReleaseTests(unittest.TestCase):
         index, manifest, config = self.image()
         for i, m, c in (
             self.image(count=0), self.image(count=2), self.image(arch="arm64"),
-            self.image(kernel="7.3.11-300.fc46.x86_64"), self.image(kernel="../x"),
-            self.image(version="46.20261229.1"), (index, manifest + b" ", config),
+            self.image(kernel="7.3.11-300.fc45.x86_64"), self.image(kernel="../x"),
+            self.image(version="45.20261229.1"), (index, manifest + b" ", config),
             (index, manifest, config + b" "),
         ):
             with (self.subTest(config=c), patch.object(release, "command", side_effect=[i, b"", m, c]),
@@ -65,8 +82,8 @@ class ReleaseTests(unittest.TestCase):
                 release.workstation()
 
     def test_unchanged_inputs_do_not_fetch_the_rpm(self):
-        image = {"version":"45.20261229.1","architecture":"x86_64",
-                 "manifest":digest(b"manifest"),"kernel":"7.3.11-300.fc45.x86_64"}
+        image = {"version":"46.20270101.1","architecture":"x86_64",
+                 "manifest":digest(b"manifest"),"kernel":"7.4.0-59.fc46.x86_64"}
         with patch.object(release,"workstation",return_value=image), \
              patch.object(release,"recipe_id",return_value="f"*64), \
              patch.object(release,"existing",return_value=True) as existing, \
@@ -75,15 +92,15 @@ class ReleaseTests(unittest.TestCase):
             rpm.assert_not_called()
             existing.return_value = False
             result = release.discover()
-        self.assertEqual(result["tag"], "nvidia-open-620.70.06-" + image["manifest"][7:] + "-" + "f"*64)
+        self.assertEqual(result["tag"], "nvidia-open-620.85.02-" + image["manifest"][7:] + "-" + "f"*64)
         self.assertEqual(json.loads(result["target"]), dict(image,kernel_devel_sha256="a"*64))
-        url = "https://kojipkgs.fedoraproject.org/packages/kernel/7.3.11/300.fc45/data/signed/f577861e/x86_64/kernel-devel-7.3.11-300.fc45.x86_64.rpm"
+        url = "https://kojipkgs.fedoraproject.org/packages/kernel/7.4.0/59.fc46/data/signed/91211fce/x86_64/kernel-devel-7.4.0-59.fc46.x86_64.rpm"
         rpm.assert_called_once_with(url)
         self.assertEqual(result["url"], url)
 
     def existing(self, *, metadata=None, run=None, jobs=None, ref=None, ancestor=None, recipe=None):
         commit = "c" * 40
-        tag = "nvidia-open-620.70.06-" + "a" * 64 + "-" + "b" * 64
+        tag = "nvidia-open-620.85.02-" + "a" * 64 + "-" + "b" * 64
         repo = {"id": 1474434141, "full_name": "luminusOS/system-extensions"}
         url = "https://github.com/luminusOS/system-extensions/actions/runs/123/attempts/1"
         assets = [{"name": name, "state": "uploaded", "size": 10, "digest": digest(b"data"), "id": i}
@@ -172,7 +189,7 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(release, "api", return_value=tags), redirect_stdout(io.StringIO()) as out:
             release.check_upstream()
         self.assertIn("999.10.0", out.getvalue())
-        self.assertIn("620.70.06", out.getvalue())
+        self.assertIn("620.85.02", out.getvalue())
         self.assertNotIn("injected", out.getvalue())
 
     def test_failed_lookup_never_schedules_a_duplicate(self):
